@@ -45,8 +45,8 @@ yomiyasuのskillは公式リポジトリをcommit `3979c750b5e1fe9892bd47bb354f0
 lint が Unicode 由来の絵文字表を埋め込んでいるため、skill ディレクトリ内の `LICENSE`（MIT）と `UNICODE-LICENSE.txt`（Unicode License V3。リポジトリルートと同一）も一緒に配布します。vendored の本文は編集しません。
 frontmatter の `allowed-tools` は Claude Code 向けで、スクリプト経路に `${CLAUDE_SKILL_DIR}` を使います。Claude Code 以外ではこの変数は展開されないため、SKILL.md の指示どおりスキルディレクトリの絶対パスに置き換えて実行します。
 
-mattpocock/skills は commit `255351f0a1d3a3a1b6fcf87200c1110f5e8c5777` で固定します。
-直前の pin `6f7f7831a625f040a8e06a0e7954826b87ce775a` から、登録済み skill で変わったのは `to-tickets` の Parent 節です。親 issue が無いときは節を省き、あるときは題名と参照を書きます。見出しは `Parent (optional)` です。`chief-of-staff` は未登録のままです。`ask-matt` は `chief-of-staff` へ経路を持たないため、その skill は pin しません。
+mattpocock/skills は commit `fe3b143d813e0d9f0b22531e4e4c5f239745d643` で固定します。
+直前の pin `255351f0a1d3a3a1b6fcf87200c1110f5e8c5777` から、登録済み skill で変わったのは3つです。`domain-modeling` は、コードが ADR から離れたら新しい ADR を書いて古い ADR を消します。`implement` は code-review の前に現在のブランチへコミットし、指摘の修正はその上にコミットします。`setup-matt-pocock-skills` の GitHub frontier は map の sub-issue を読みます。未登録の in-progress `perfect-docs` は登録しません。`chief-of-staff` も未登録のままです。`ask-matt` は `chief-of-staff` へ経路を持たないため、その skill は pin しません。
 upstream は `resolving-merge-conflicts` を `daa01d8` で削除しました。archived のドキュメントは「後継 skill はない」と明記しているため、その path は再登録しません。
 `d81f3a183412` で engineering に昇格した `implement-spec`、`pr`、`retro` を登録し、`ask-matt` が指す経路と揃えています。既定の有効化はいずれも `true` です。
 domain 文書のファイル名は、外部 skill の指示上 `CONTEXT.md` / `CONTEXT-MAP.md` から `GLOSSARY.md` / `GLOSSARY-MAP.md` に変わっています。
