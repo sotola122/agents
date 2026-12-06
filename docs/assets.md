@@ -27,12 +27,13 @@ Big Bang の初回・継続待機は10分以上とし、タイムアウト後は
 長くなった orchestrator セッションのトークン消費を抑えるため、タスクの区切りで要約して新しいセッションに切り替えます。
 有効にするには `agents on summary` を実行します。
 
-Herdrの操作skillは公式リポジトリをcommit `e8d7d9705a7a2c89cef4dd42079379f05685af87`で固定して取り込みます。
-`skills/herdr` の tree は直前の pin `ee5bfb5041bb3e4a49d591c72308aae3c81ecdde` と同一です。進めた差分は、handoff の再試行、大量 pane の回収、明るい端末の theme、止まった TUI への画面キューです。待機時間の要件は変わりません。
+Herdrの操作skillは公式リポジトリをcommit `fc0f99a5c54e40e60270c4f91c20ebaef03bb924`で固定して取り込みます。
+`skills/herdr` の tree は直前の pin `e8d7d9705a7a2c89cef4dd42079379f05685af87` と同一です。進めた差分は、Copilot の作業状態と権限の検出、OSC 7501 の program status、pane の識別と状態です。待機時間の要件は変わりません。
 このskillは`HERDR_ENV=1`のmanaged pane内だけで動作し、実際のcommand構文はinstalled `herdr` binaryのhelpを正とします。
 
-unslopのskillは https://github.com/heydamir/unslop をcommit `620163eedb3529d9cd23a3994ed8d287d06f760d`で固定して取り込みます。
+unslopのskillは https://github.com/heydamir/unslop をcommit `8091f22aaf303843caf45528541f746b4767e3de`で固定して取り込みます。
 vibecodedなUIを、製品に合う画面へ直すskillです。ライセンスは CC-BY-4.0 です。
+直前の pin `620163eedb3529d9cd23a3994ed8d287d06f760d` から、韓国語・日本語・中国語の指針、ヘブライ語の書体と句読点、file stylesheet の snapshot、story server の MIME と壊れた URL・ディレクトリの拒否を取り込みます。
 path は `skills/unslop`、配布先は `skills/unslop` です。SKILL.md の相対参照（agents/・references/・scripts/）をそのまま配布します。
 
 ponytailのskillは公式リポジトリをcommit `ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10`（v5.3.3 の 4 commit 後）で固定して取り込みます。
@@ -45,8 +46,8 @@ yomiyasuのskillは公式リポジトリをcommit `3979c750b5e1fe9892bd47bb354f0
 lint が Unicode 由来の絵文字表を埋め込んでいるため、skill ディレクトリ内の `LICENSE`（MIT）と `UNICODE-LICENSE.txt`（Unicode License V3。リポジトリルートと同一）も一緒に配布します。vendored の本文は編集しません。
 frontmatter の `allowed-tools` は Claude Code 向けで、スクリプト経路に `${CLAUDE_SKILL_DIR}` を使います。Claude Code 以外ではこの変数は展開されないため、SKILL.md の指示どおりスキルディレクトリの絶対パスに置き換えて実行します。
 
-mattpocock/skills は commit `58af1d77d729302e277e034758973e42561a63f8` で固定します。
-直前の pin `fe3b143d813e0d9f0b22531e4e4c5f239745d643` から、登録済み skill で変わったのは3つです。`code-review` は未コミットの変更と未追跡ファイルもレビューします。`implement-spec` は draft PR にレビュー報告をコメントしてから ready にします。`setup-matt-pocock-skills` は GitLab の MR に `pr` skill を使い、設定を読む skill の一覧は完了メッセージから外します。未登録の in-progress `perfect-docs` と `chief-of-staff` は登録しません。`ask-matt` は `chief-of-staff` へ経路を持たないため、その skill は pin しません。
+mattpocock/skills は commit `3e16bfae7f8810fc16e49adce5e7fe0773c79762` で固定します。
+直前の pin `58af1d77d729302e277e034758973e42561a63f8` から、登録済み skill で変わったのは次です。`ask-matt` と `implement` は ticket と spec を一緒に読みます。`implement-spec` はデバッグも subagent に任せ、draft PR の本文を書き直してから ready にします。`domain-modeling` と `setup-matt-pocock-skills` は bounded context を基準にします。`improve-codebase-architecture` は grilling と一緒に domain-modeling を読みます。`prototype` は手順を LOGIC.md と UI.md に任せます。`wayfinder` の prototype ticket は prototype skill に従います。`retro` は writing-for-agents を steering file の style guide として使います。`grilling` は探索中の subagent が戻るまで質問しません。`handoff` は書いた日時と、記述が古くなり得ることを先頭に書きます。`teach` は参照のない GLOSSARY-FORMAT.md を外します。`wizard` は dim が使えない端末でも動きます。未登録の in-progress `perfect-docs` と `chief-of-staff` は登録しません。`ask-matt` は `chief-of-staff` へ経路を持たないため、その skill は pin しません。
 upstream は `resolving-merge-conflicts` を `daa01d8` で削除しました。archived のドキュメントは「後継 skill はない」と明記しているため、その path は再登録しません。
 `d81f3a183412` で engineering に昇格した `implement-spec`、`pr`、`retro` を登録し、`ask-matt` が指す経路と揃えています。既定の有効化はいずれも `true` です。
 domain 文書のファイル名は、外部 skill の指示上 `CONTEXT.md` / `CONTEXT-MAP.md` から `GLOSSARY.md` / `GLOSSARY-MAP.md` に変わっています。
