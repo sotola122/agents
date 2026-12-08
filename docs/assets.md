@@ -40,14 +40,14 @@ ponytailのskillは公式リポジトリをcommit `ebd8654c2c627f721eb8f9c0d1bd4
 6本（`ponytail`、`ponytail-review`、`ponytail-audit`、`ponytail-debt`、`ponytail-gain`、`ponytail-help`）を `sources.toml` に記載し、既定の有効化は `ponytail` と `ponytail-review` のみです。
 6本の skill tree は直前の pin `96608e078b2d5ea607c5c3b8b5a54d1c1fba6846`（v5.3.3）と同一です。進めた差分は、取り込まない hook の stdin の UTF-8 decode と band import の修正、README の Braids です。
 
-yomiyasuのskillは公式リポジトリをcommit `3979c750b5e1fe9892bd47bb354f0fb51d534ff2`（v3.4.1）で固定して取り込みます。
-直前の pin `fbd4e420fb71a6ba90f475898cf611ccb6a08cb2`（v3.4.0）から、配布する差分は version、diff が再び出す時刻・負号・入れ子の主語・保証の候補、▲△ の読み、slide_comma の切り出しです。ファイルの追加と削除はなく、path は `skills/yomiyasu` のままです。
+yomiyasuのskillは公式リポジトリをcommit `5477b4b9da5a08efce256abb1bb64174315fe78e`（v3.5.0）で固定して取り込みます。
+直前の pin `3979c750b5e1fe9892bd47bb354f0fb51d534ff2`（v3.4.1）から、配布する差分は version、diff の時刻・保証・かぎかっこ・宛名・伏せた番号、lint のリストとコードの境目とスライド見出しの単引用符、check の登録と検査の記録、フックの照合と案内、references の例です。SKILL.md の本文は version 以外変わりません。ファイルの追加と削除はなく、path は `skills/yomiyasu` のままです。
 スキル本体は `skills/yomiyasu/` にあり、SKILL.md の相対参照（references/・scripts/・assets/）をそのまま配布します。
 lint が Unicode 由来の絵文字表を埋め込んでいるため、skill ディレクトリ内の `LICENSE`（MIT）と `UNICODE-LICENSE.txt`（Unicode License V3。リポジトリルートと同一）も一緒に配布します。vendored の本文は編集しません。
 frontmatter の `allowed-tools` は Claude Code 向けで、スクリプト経路に `${CLAUDE_SKILL_DIR}` を使います。Claude Code 以外ではこの変数は展開されないため、SKILL.md の指示どおりスキルディレクトリの絶対パスに置き換えて実行します。
 
-mattpocock/skills は commit `3e16bfae7f8810fc16e49adce5e7fe0773c79762` で固定します。
-直前の pin `58af1d77d729302e277e034758973e42561a63f8` から、登録済み skill で変わったのは次です。`ask-matt` と `implement` は ticket と spec を一緒に読みます。`implement-spec` はデバッグも subagent に任せ、draft PR の本文を書き直してから ready にします。`domain-modeling` と `setup-matt-pocock-skills` は bounded context を基準にします。`improve-codebase-architecture` は grilling と一緒に domain-modeling を読みます。`prototype` は手順を LOGIC.md と UI.md に任せます。`wayfinder` の prototype ticket は prototype skill に従います。`retro` は writing-for-agents を steering file の style guide として使います。`grilling` は探索中の subagent が戻るまで質問しません。`handoff` は書いた日時と、記述が古くなり得ることを先頭に書きます。`teach` は参照のない GLOSSARY-FORMAT.md を外します。`wizard` は dim が使えない端末でも動きます。未登録の in-progress `perfect-docs` と `chief-of-staff` は登録しません。`ask-matt` は `chief-of-staff` へ経路を持たないため、その skill は pin しません。
+mattpocock/skills は commit `9169c92c5e536f285f006f878095963b4afc675e` で固定します。
+直前の pin `3e16bfae7f8810fc16e49adce5e7fe0773c79762` から、登録済み skill で変わったのは2つです。`setup-matt-pocock-skills` は request surface のフラグを既定の off のままにし、「上げない」という禁止を外します。`setup-ts-deep-modules` は type-only の deep import を循環から外し、0 module のときは TypeScript の対応範囲を見ます。`code-review` の skill tree は同じです。未登録の in-progress `perfect-docs` と `chief-of-staff` は登録しません。`ask-matt` は `chief-of-staff` へ経路を持たないため、その skill は pin しません。
 upstream は `resolving-merge-conflicts` を `daa01d8` で削除しました。archived のドキュメントは「後継 skill はない」と明記しているため、その path は再登録しません。
 `d81f3a183412` で engineering に昇格した `implement-spec`、`pr`、`retro` を登録し、`ask-matt` が指す経路と揃えています。既定の有効化はいずれも `true` です。
 domain 文書のファイル名は、外部 skill の指示上 `CONTEXT.md` / `CONTEXT-MAP.md` から `GLOSSARY.md` / `GLOSSARY-MAP.md` に変わっています。
