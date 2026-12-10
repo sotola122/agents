@@ -36,18 +36,18 @@ vibecodedなUIを、製品に合う画面へ直すskillです。ライセンス�
 直前の pin `620163eedb3529d9cd23a3994ed8d287d06f760d` から、韓国語・日本語・中国語の指針、ヘブライ語の書体と句読点、file stylesheet の snapshot、story server の MIME と壊れた URL・ディレクトリの拒否を取り込みます。
 path は `skills/unslop`、配布先は `skills/unslop` です。SKILL.md の相対参照（agents/・references/・scripts/）をそのまま配布します。
 
-ponytailのskillは公式リポジトリをcommit `ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10`（v5.3.3 の 4 commit 後）で固定して取り込みます。
+ponytailのskillは公式リポジトリをcommit `c0e8ebd941cbf4f7ccfa01895a1f494ad0c0098c`（v5.3.3 の 19 commit 後）で固定して取り込みます。
 6本（`ponytail`、`ponytail-review`、`ponytail-audit`、`ponytail-debt`、`ponytail-gain`、`ponytail-help`）を `sources.toml` に記載し、既定の有効化は `ponytail` と `ponytail-review` のみです。
-6本の skill tree は直前の pin `96608e078b2d5ea607c5c3b8b5a54d1c1fba6846`（v5.3.3）と同一です。進めた差分は、取り込まない hook の stdin の UTF-8 decode と band import の修正、README の Braids です。
+6本の skill tree は直前の pin `ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10` と同一です。進めた差分は、取り込まない band の ledger（fork と worktree の重複、壊れた行、同時書き込み）と hook の mode / config です。
 
-yomiyasuのskillは公式リポジトリをcommit `5477b4b9da5a08efce256abb1bb64174315fe78e`（v3.5.0）で固定して取り込みます。
-直前の pin `3979c750b5e1fe9892bd47bb354f0fb51d534ff2`（v3.4.1）から、配布する差分は version、diff の時刻・保証・かぎかっこ・宛名・伏せた番号、lint のリストとコードの境目とスライド見出しの単引用符、check の登録と検査の記録、フックの照合と案内、references の例です。SKILL.md の本文は version 以外変わりません。ファイルの追加と削除はなく、path は `skills/yomiyasu` のままです。
+yomiyasuのskillは公式リポジトリをcommit `f0b626fd7f7a4d466e0f6c6abb31dcd282c1164b`（v3.5.1）で固定して取り込みます。
+直前の pin `5477b4b9da5a08efce256abb1bb64174315fe78e`（v3.5.0）から、配布する差分は version と、リスト項目内のコード囲みをタブ位置まで広げて読むことです。SKILL.md の本文は version 以外変わりません。ファイルの追加と削除はなく、path は `skills/yomiyasu` のままです。
 スキル本体は `skills/yomiyasu/` にあり、SKILL.md の相対参照（references/・scripts/・assets/）をそのまま配布します。
 lint が Unicode 由来の絵文字表を埋め込んでいるため、skill ディレクトリ内の `LICENSE`（MIT）と `UNICODE-LICENSE.txt`（Unicode License V3。リポジトリルートと同一）も一緒に配布します。vendored の本文は編集しません。
 frontmatter の `allowed-tools` は Claude Code 向けで、スクリプト経路に `${CLAUDE_SKILL_DIR}` を使います。Claude Code 以外ではこの変数は展開されないため、SKILL.md の指示どおりスキルディレクトリの絶対パスに置き換えて実行します。
 
-mattpocock/skills は commit `9169c92c5e536f285f006f878095963b4afc675e` で固定します。
-直前の pin `3e16bfae7f8810fc16e49adce5e7fe0773c79762` から、登録済み skill で変わったのは2つです。`setup-matt-pocock-skills` は request surface のフラグを既定の off のままにし、「上げない」という禁止を外します。`setup-ts-deep-modules` は type-only の deep import を循環から外し、0 module のときは TypeScript の対応範囲を見ます。`code-review` の skill tree は同じです。未登録の in-progress `perfect-docs` と `chief-of-staff` は登録しません。`ask-matt` は `chief-of-staff` へ経路を持たないため、その skill は pin しません。
+mattpocock/skills は commit `de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e` で固定します。
+直前の pin `9169c92c5e536f285f006f878095963b4afc675e` から、登録済み skill で変わったのは2つです。`ask-matt` は main flow に合流する on-ramp を3つと数えます。`grilling` は、事実を調べ終えるまでセッションを完了にしません。未登録の in-progress `perfect-docs` と `chief-of-staff` は登録しません。`ask-matt` は `chief-of-staff` へ経路を持たないため、その skill は pin しません。
 upstream は `resolving-merge-conflicts` を `daa01d8` で削除しました。archived のドキュメントは「後継 skill はない」と明記しているため、その path は再登録しません。
 `d81f3a183412` で engineering に昇格した `implement-spec`、`pr`、`retro` を登録し、`ask-matt` が指す経路と揃えています。既定の有効化はいずれも `true` です。
 domain 文書のファイル名は、外部 skill の指示上 `CONTEXT.md` / `CONTEXT-MAP.md` から `GLOSSARY.md` / `GLOSSARY-MAP.md` に変わっています。
