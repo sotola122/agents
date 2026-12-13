@@ -80,3 +80,23 @@ knowledge was mainly in practitioners' posts.
   uses the HTML floor of 1,000 characters.
 - Search reports relied on snippets. One Type-R description disagreed with its
   original source, motivating explicit unverified labels until the source is read.
+
+## Why the v3 search rules exist
+
+These are design reasons, not measured effects. Do not cite them as effect sizes.
+The procedure is in [search-routes.md](search-routes.md).
+
+- Six routes: rewording a query searches the same place again. Name the kind of
+  place first (a section, a dated list, a discussion) so a miss is a recorded
+  dead end. This extends the rule against collapsing to one hypothesis
+  (Zhou et al. 2026) from hypotheses to places.
+- Origin: saturation assumes two independent searches overlap (Kastner 2007).
+  Copies of one primary source are one lineage, counted by `origin` URL.
+- Dead ends: a new worker has no memory of the previous round. Pass places and
+  queries that already returned nothing, alongside the existing “not yet looked” list.
+- Freshness: names from model memory omit later publications. Before stopping a
+  current-events question, search dated venues after the newest saved date
+  (under-search; Zhang et al. 2026).
+- Refutation and edge clues: stopping only when every claim has a quote biases
+  the pile toward support. Search once for a counterexample, and keep a clue
+  that appears once in a footnote, issue, appendix, or changelog.

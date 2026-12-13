@@ -11,7 +11,7 @@ hermes = ["codex"]
 [[sources]]
 id = "mattpocock-skills"
 url = "https://github.com/mattpocock/skills.git"
-rev = "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e"
+rev = "dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf"
 license = "MIT"
 
 [[sources]]
@@ -285,7 +285,7 @@ target = "skills/writing-for-agents"
 [[sources]]
 id = "unslop"
 url = "https://github.com/heydamir/unslop.git"
-rev = "8091f22aaf303843caf45528541f746b4767e3de"
+rev = "896748a3220f50b16070b065941d9abba9e9b4f3"
 license = "CC-BY-4.0"
 
 [[assets]]
@@ -305,7 +305,7 @@ target = "skills/unslop"
 [[sources]]
 id = "ponytail"
 url = "https://github.com/DietrichGebert/ponytail.git"
-rev = "c0e8ebd941cbf4f7ccfa01895a1f494ad0c0098c"
+rev = "5cc61361772831d090f2f4c37129580d3be692ff"
 license = "MIT"
 
 [[assets]]
@@ -349,6 +349,13 @@ source = "ponytail"
 kind = "skill"
 path = "skills/ponytail-help"
 target = "skills/ponytail-help"
+
+[[assets]]
+id = "dietrichgebert/ponytail-task-to-pr"
+source = "ponytail"
+kind = "skill"
+path = "skills/ponytail-task-to-pr"
+target = "skills/ponytail-task-to-pr"
 
 [[sources]]
 id = "yomiyasu"

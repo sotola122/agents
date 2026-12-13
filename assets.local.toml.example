@@ -62,6 +62,7 @@ harnesses = ["cursor"]
 "dietrichgebert/ponytail-debt" = false
 "dietrichgebert/ponytail-gain" = false
 "dietrichgebert/ponytail-help" = false
+"dietrichgebert/ponytail-task-to-pr" = false
 "nanaism/yomiyasu" = true
 
 [skills]

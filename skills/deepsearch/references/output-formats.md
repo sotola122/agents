@@ -5,7 +5,7 @@ Write these after a stopping decision. Read this file before writing `extracts.j
 ## Excerpt page
 
 1. Write `<topic_dir>/extracts.json`, organized by required claim. Copy passages exactly, with `file`, `line`, and optional `end`. Put a Japanese translation in `ja` for any non-Japanese excerpt. Set `lang` (`zh`, `ko`, `de`, `fr`, `ru`, `ar`, and similar BCP 47 tags) when the script guess would pick the wrong font or direction. Put source type or an automatic-caption warning in `mark`.
-2. Source-page links come from `url` on the quote, otherwise from the map's source table, otherwise from `fetch-log.jsonl`. Set `url` only when neither record has a complete http(s) URL.
+2. Source-page links come from `url` on the quote, otherwise from the map's source table, otherwise from `fetch-log.jsonl`. Set `url` only when neither record has a complete http(s) URL. A recorded `--origin` is shown under the quote as 一次出典, unless it equals the page URL or is absent. Set `origin` on the quote only to override that record (`http(s)` or `不明`).
 3. For two-column text, use `…` between omitted spans. `report.py` verifies the remaining pieces in order.
 4. When the copied span starts with a number, include a minus or dash (`-`, `−`, `－`, `–`) that sits immediately before that number. Copy a list item that starts with a number together with its `- ` marker.
 5. Put conflicting excerpts in `disagreements` without deciding which is right. Put unreachable material in `unreached`.
@@ -16,7 +16,7 @@ Write these after a stopping decision. Read this file before writing `extracts.j
 {"title", "question", "stopped",
  "claims": [{"claim", "status": "根拠あり|一部のみ|根拠なし", "note"?,
              "quotes": [{"file", "line", "end"?, "text", "ja"?, "lang"?,
-                         "mark"?, "context_note"?, "url"?}]}],
+                         "mark"?, "context_note"?, "url"?, "origin"?}]}],
  "disagreements"?: [{"topic", "quotes": [{"file", "line", "text", "who", ...}]}],
  "unreached"?: ["..."]}
 ```

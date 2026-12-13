@@ -4,23 +4,26 @@ Scripts need Python 3.10+ and the standard library. External commands are option
 
 ## fetch.py
 
-`scripts/fetch.py <sources_dir> <name> <url> [--no-fallback]` downloads into a temporary directory, validates the body, and moves only a passing file into `sources_dir`. `name` is a single filename.
+`scripts/fetch.py <sources_dir> <name> <url> [--no-fallback] [--wayback] [--origin <url|不明>] [--published <YYYY[-MM[-DD]]|不明>]` downloads into a temporary directory, validates the body, and moves only a passing file into `sources_dir`. `name` is a single filename. `--origin` is the primary URL a secondary source points at, or `不明`. `--published` is `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or `不明` (`unknown` is stored as `不明`). A bad value exits 2 before any connection. Both are recorded on the `fetch-log.jsonl` line only when set.
 
-- PDF: save `.pdf` and `.txt` with Poppler or Xpdf `pdftotext -layout`, otherwise pdfminer.six. OCR an image-only PDF with `pdftoppm` and `tesseract`, at most 60 pages. Add installed `jpn` and `jpn_vert` to English, or use `DEEPSEARCH_OCR_LANG` (`chi_sim+eng`, `kor+eng`, `deu+eng`, `fra+eng`, `rus+eng`, `ara+eng`). Reject OCR below confidence 50 or OCR that missed a page, and name the missing command on `FAIL`.
+- PDF: save `.pdf` and `.txt`. Prefer pdfminer.six (or `pdf2txt.py`) over Xpdf `pdftotext`, which garbles CID fonts; if only Xpdf is present and the text looks garbled, `FAIL` without saving. `fetch-log.jsonl` `pdf_state` advances `binary_saved` → `text_available` → `page_index_available` (a `<name>.pages.json` index, not counted as an original). OCR an image-only PDF with `pdftoppm` and `tesseract`, at most 60 pages. Add installed `jpn` and `jpn_vert` to English, or use `DEEPSEARCH_OCR_LANG` (`chi_sim+eng`, `kor+eng`, `deu+eng`, `fra+eng`, `rus+eng`, `ara+eng`). Reject OCR below confidence 50 or OCR that missed a page, and name the missing command on `FAIL`.
 - HTML: save `.md`. Pass saved HTML to [ax](https://github.com/yusukebe/ax) for conversion only when ax is installed; `fetch.py` performs the download. Resolve the encoding from a BOM, UTF-8, a declared charset, an HTML `lang` hint, then a generic fallback. Convert an internationalized domain to Punycode before the public-address check. Request the page once more with a non-browser User-Agent and keep a returned PDF when it meets the length floor. HAL returns HTML to a browser User-Agent and a PDF to another.
 - YouTube: save captions as timestamped Markdown with `yt-dlp`, and do not save the video. Prefer Japanese and English manual captions, then a manual track in the spoken language, then automatic captions in that language. `DEEPSEARCH_YT_LANGS` (`zh-Hans,en`) overrides the preference order. `all` and `live_chat` are rejected. Cite a passage as `sources/video.md [12:34]`.
 - PMC article pages come from Europe PMC full-text XML, one Markdown block per heading, paragraph, figure caption, and reference.
 - Retry HTTP 429, 503, 504, and timeouts up to twice with jitter. Honor `Retry-After` only up to 15 seconds. Do not retry 400, 401, 403, or 404.
 - Without `--no-fallback`, a failed URL that contains an explicit DOI or PMCID may be replaced by a DOI/PMCID-exact open copy from Europe PMC or OpenAlex (JATS XML, an OA PDF, or HTML). A failed `hal.science` record page may be replaced by its `/document` PDF. `fetch-log.jsonl` records `via` and `resolved_url`.
+- `--wayback` is opt-in. Only after HTTP 404 or 410, fetch an Internet Archive copy with a 10-second limit and no retry. Record `via: wayback`, `resolved_url`, and `wayback_timestamp`. The copy may differ from the live page.
+- Short HTML that is mostly images is `image_locked`, not a generic short `FAIL`. Record `fail_kind: image_locked`, `handoff: vision_required`, and `image_urls`. Pass it to `frontier.py record --outcome image_locked` once Gear 2 is active.
+- `DEEPSEARCH_ALLOW_PRIVATE=1` drops the private-address check. `DEEPSEARCH_ALLOW_FAKE_IP=1` allows a hostname that resolves into `198.18.0.0/15` (Clash/Surge fake-ip), never an IP literal. The agent does not set either variable.
 - `FAIL` covers 404, login, a challenge page (including Anubis wording), and text below the floor. The floor is 3,000 characters for a PDF and 1,000 for HTML. A PDF whose non-whitespace text is more than 30% Japanese, Chinese, or Hangul uses 1,000. An existing verified file with the same name is left in place. X returns `FAIL` without a download.
 - Decode gzip bodies, including gzip sent as a text response, up to the byte limit. A broken gzip stream is `FAIL`.
 - Name files `<author>-<year>-<short-title>`, or `arxiv-<id>-<short-title>`.
 
 ## ingest.py
 
-`scripts/ingest.py <sources_dir> (--file <path> [--name <name>] [--url <url>] | --inbox <dir>) [--short-ok] [--move-processed]`
+`scripts/ingest.py <sources_dir> (--file <path> [--name <name>] [--url <url>] [--origin <url|不明>] [--published <date|不明>] | --inbox <dir>) [--short-ok] [--move-processed]`
 
-Validate a local HTML, PDF, or text file the user saved in a browser, then move it into `sources/` and append `fetch-log.jsonl` with `"via": "user-browser"`. Read the original URL from a `saved from url=` comment or a `.meta.json` sidecar. `--short-ok` accepts a document that is genuinely short; the wall and challenge checks remain.
+Validate a local HTML, PDF, or text file the user saved in a browser, then move it into `sources/` and append `fetch-log.jsonl` with `"via": "user-browser"`. Read the original URL from a `saved from url=` comment or a `.meta.json` sidecar. `--origin` and `--published` match `fetch.py`; with `--file` they override `.meta.json`, and with `--inbox` they must live in each `.meta.json` instead of on the command line. `--short-ok` accepts a document that is genuinely short; the wall and challenge checks remain.
 
 ## Browser fallback
 
@@ -45,4 +48,23 @@ Use the anonymous daily allowance. Do not create an API key or register payment.
 - `scripts/digest.py <topic_dir> [--check]` verifies every explanatory sentence and writes `digest.html`.
 - `scripts/watch.py add|list|check` reads RSS and Atom, including gzip. It rejects a feed that declares DOCTYPE or ENTITY, and a feed URL that contains whitespace or control characters. It uses the same public http(s) check and connect-time IP pin as `fetch.py`.
 
-`dashboard.py` is not bundled. One investigation does not need a cross-topic history page.
+`dashboard.py` is not bundled. One investigation does not need a cross-topic history page. The cross-topic shelf (`imogui`) is not bundled either; single-topic Gear 3 stays in this folder.
+
+## Gear 2 and Gear 3 scripts
+
+Gear 1 uses the scripts above. The rest are specified in [gear2.md](gear2.md) and [gear3.md](gear3.md). Match each script's `--help`.
+
+| Script | Subcommands | Document |
+|---|---|---|
+| `corpus.py` | `rebuild`, `states` | gear2 |
+| `jobs.py` | `init`, `commit`, `read`, `list` | gear2 |
+| `frontier.py` | `init`, `next`, `lease`, `record`, `gen`, `thaw`, `entity`, `issue`, `escalate`, `probe`, `brief`, `seal-prediction` | gear2 |
+| `adapter.py` | `init-config`, `status`, `resume`; `audit-external` | gear2, gear3 |
+| `ledger.py` | `init`, `add-fact`, `tombstone-fact`, `add-derived`, `tombstone-derived`, `add-prediction`, `add-assumption`, `add-rival`, `verify` | gear3 |
+| `article.py` | `check`, `compile` | gear3 |
+| `experiment.py` | `approve`, `run-t0`, `run-t1`, `run-t2`, `verify` | gear3 |
+| `audit.py` | `premise`, `pack`, `verify-pack`, `blind-generate`, `blind-grade`, `open-test`, `verdict` | gear3 |
+| `view.py` | `build` | gear3 |
+| `premises_watch.py` | `propose`, `approve`, `reject`, `pause`, `list`, `check`, `escalate`, `dismiss` | gear3 |
+
+`_core.py` is a library, not a command: destination checks, origin normalization, quote verification, `sources/` hashes, and atomic writes. Exit 0 is success, 1 is a check or input failure, 2 is usage. Exit 3 from `frontier.py` or `adapter.py` is a rule refusal. `experiment.py` uses 3 for missing T1 approval and 4 for missing T2 isolation.
