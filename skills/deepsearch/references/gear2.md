@@ -135,6 +135,24 @@ replied. Write “11 of 14 known” in `log.md`.
 `tools.md`. `image_locked` goes to `record --outcome image_locked`. `chain.py
 --log` normalizes alternate links the same way `fetch.py` does.
 
+For a literature sweep, `scholar.py search --topic <topic_dir> --log --round <N> --route <R>`
+writes deduplicated open-database candidates to `candidates.jsonl` and
+`queries.jsonl`. After the open copies are saved, `biblio.py queue` writes the
+paywalled remainder to `paywall-queue.json` and `inbox/*.meta.json`. The user
+runs `access.py init-config --i-accept-terms` and `access.py login`. The agent
+does not. `access.py fetch --from-queue` runs only after that opt-in. What the
+contract does not cover stays for the user to save into `inbox/`, then
+`ingest.py --inbox --move-processed`. Finish with `biblio.py export` and
+`biblio.py prisma`.
+
+```bash
+python3 "<skill_dir>/scripts/scholar.py" search "<query>" --preset all --topic <topic_dir> --log --round 1 --route R1
+python3 "<skill_dir>/scripts/biblio.py" queue <topic_dir>
+python3 "<skill_dir>/scripts/access.py" fetch <topic_dir> --from-queue --max-items 10
+python3 "<skill_dir>/scripts/biblio.py" export <topic_dir> --format both --scope saved
+python3 "<skill_dir>/scripts/biblio.py" prisma <topic_dir>
+```
+
 ## Optional leasing
 
 `adapter.py` is optional. Gear 2 still runs if it is absent. A lease lasts 15

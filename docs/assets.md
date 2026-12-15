@@ -14,8 +14,8 @@ Big Bang の初回・継続待機は10分以上とし、タイムアウト後は
 ページ数は設計内容に応じて決め、ユーザーがページ数を指定した場合のみその指定に従います。シーケンス図やクラス図などの図はMermaidで記述します。
 既存環境では `agents on harness-sessions design-docs` を実行してから `agents diff` / `agents` を実行します。
 
-`deepsearch` は [MaryCache/imozuru](https://github.com/MaryCache/imozuru) の commit `21740091581f35d6d6e15dfa4c31b7fa84581c59`（3.0.0）を基にしたローカルスキルです。
-直前の適応元 `d33a9d8b261293b6051ec74f135f6b726d58b1be`（2.3.3）から、Gear 1・2・3、探索ルート、`--origin`・`--published`・`--wayback`、`image_locked`、`DEEPSEARCH_ALLOW_FAKE_IP`、台帳と原稿の検査を取り込んでいます。手順は `references/gear1.md`、`gear2.md`、`gear3.md`、`search-routes.md` に分け、調査の保存先は作業プロジェクト内の `.research/<topic>/` のままです。
+`deepsearch` は [MaryCache/imozuru](https://github.com/MaryCache/imozuru) の commit `e9088064ea1ad4bd714d65791c9619a1a856e14b`（3.1.0）を基にしたローカルスキルです。
+直前の適応元 `21740091581f35d6d6e15dfa4c31b7fa84581c59`（3.0.0）から、オープン学術 DB の横断検索（`scholar.py`）、書誌と PRISMA-S（`biblio.py`）、本人が規約を承認したあとの公式 TDM / 専用ブラウザ取得（`access.py`）を取り込んでいます。`access.py init-config --i-accept-terms` と `access.py login` はユーザー専用で、エージェントは実行しません。手順は `references/gear1.md`、`gear2.md`、`gear3.md`、`search-routes.md`、`tools.md` に分け、調査の保存先は作業プロジェクト内の `.research/<topic>/` のままです。
 取り込み済みの修正には、日本語を含む URL と W で始まる題名での停止回避、http(s) 以外と手元・内側の宛先の拒否、つなぐ直前の引き直しと IPv6 から IPv4 への短い待ち、PMC を Europe PMC の全文 XML から取ること、YouTube 自動字幕を動画の元の言語に限ること、和文・中文・ハングルが3割を超える PDF の下限 1,000 字、保存名と抜き書きパスの境界検査、検索結果の URL・本文・フィードを他人の入力として扱う検査、OCR の言語選択と低い確信度の拒否、止めたあとの詳細レポート（`digest.py`）、原文の改行を LF にそろえること、Markdown の箇条書きにまたがる抜き書きの照合、保存先に同名フォルダがあるときの拒否、`pdftotext` が無いときの pdfminer.six、数の直前の負号を落とした抜き書きの拒否、双方向制御文字をエスケープした保存名の検査、取得記録への時刻、Playwright で外のページを開くときの明示的なサンドボックス（起動できなければ `--no-sandbox` を足さずユーザーのブラウザへ切り替える）が含まれます。履歴を横断するダッシュボード（`dashboard.py`）と、複数トピックの棚（imogui）は同梱していません。単一トピックの Gear 3 は同梱したスクリプトで進めます。
 スキル本文・補足資料・コード内の説明は英語にし、調査結果・調査マップ・HTMLレポートは日本語で出力します。引用原文は保持し、日本語訳を添えます。
 調査資料は作業プロジェクト内の `.research/<topic>/` に保存します。`/deepsearch <topic>` で原典をたどる調査、`/deepsearch watch <topic>` で登録したRSS/Atomの新着を確認できます。
@@ -36,9 +36,9 @@ vibecodedなUIを、製品に合う画面へ直すskillです。ライセンス�
 `skills/unslop` の tree は直前の pin `8091f22aaf303843caf45528541f746b4767e3de` と同一です。進めた差分は README の案内文だけで、skill には入りません。
 path は `skills/unslop`、配布先は `skills/unslop` です。SKILL.md の相対参照（agents/・references/・scripts/）をそのまま配布します。
 
-ponytailのskillは公式リポジトリをcommit `5cc61361772831d090f2f4c37129580d3be692ff`（v5.4.0 の 3 commit 後）で固定して取り込みます。
+ponytailのskillは公式リポジトリをcommit `c01848810e995f356b91dfcf5d1d24fa8c5dda67`（v5.4.0 の 4 commit 後）で固定して取り込みます。
 7本（`ponytail`、`ponytail-review`、`ponytail-audit`、`ponytail-debt`、`ponytail-gain`、`ponytail-help`、`ponytail-task-to-pr`）を `sources.toml` に記載し、既定の有効化は `ponytail` と `ponytail-review` のみです。
-直前の pin `c0e8ebd941cbf4f7ccfa01895a1f494ad0c0098c` から、`ponytail-review` は境界のすぐ前後の値も見ます。`ponytail-help` は `ponytail-task-to-pr` を案内します。`ponytail-task-to-pr` は v5.4.0 で追加された skill で、呼ばれたときだけタスクからレビュー済み PR まで進めます。既定では無効です。
+7本の skill tree は直前の pin `5cc61361772831d090f2f4c37129580d3be692ff` と同一です。進めた差分は、取り込まない band の記録（古いチャット合計とサブエージェント使用量）です。
 
 yomiyasuのskillは公式リポジトリをcommit `f0b626fd7f7a4d466e0f6c6abb31dcd282c1164b`（v3.5.1）で固定して取り込みます。
 直前の pin `5477b4b9da5a08efce256abb1bb64174315fe78e`（v3.5.0）から、配布する差分は version と、リスト項目内のコード囲みをタブ位置まで広げて読むことです。SKILL.md の本文は version 以外変わりません。ファイルの追加と削除はなく、path は `skills/yomiyasu` のままです。
@@ -46,8 +46,9 @@ yomiyasuのskillは公式リポジトリをcommit `f0b626fd7f7a4d466e0f6c6abb31d
 lint が Unicode 由来の絵文字表を埋め込んでいるため、skill ディレクトリ内の `LICENSE`（MIT）と `UNICODE-LICENSE.txt`（Unicode License V3。リポジトリルートと同一）も一緒に配布します。vendored の本文は編集しません。
 frontmatter の `allowed-tools` は Claude Code 向けで、スクリプト経路に `${CLAUDE_SKILL_DIR}` を使います。Claude Code 以外ではこの変数は展開されないため、SKILL.md の指示どおりスキルディレクトリの絶対パスに置き換えて実行します。
 
-mattpocock/skills は commit `dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf` で固定します。
-直前の pin `de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e` から、登録済み skill で変わったのは3つです。`setup-matt-pocock-skills` は用語集ではない `CONTEXT.md` をリネームせず、symlink は指す先を編集します。`tdd` は、本物の依存が返さない値を mock が返す誤りを加えます。`wayfinder` は解決を map の `## Decisions so far` の下に足します。未登録の in-progress `perfect-docs`、`chief-of-staff`、`software-factory` は登録しません。`ask-matt` は `chief-of-staff` へ経路を持たないため、その skill は pin しません。
+mattpocock/skills は commit `4cf254eb8ad1036500595515332f8b3030c25cce` で固定します。
+直前の pin `dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf` から、登録済み skill で変わったのは4つです。`code-review` はサブエージェント報告の 400 語上限を外します。`implement` は、そのセッションで作ったコミットを `code-review` に渡します。`improve-codebase-architecture` は `codebase-design` を skill 名で指します。`teach` は、そのセッションで開いた URL だけを引用します。未登録の in-progress `perfect-docs`、`software-factory`、および `chief-of-staff` から改名された `ea` は登録しません。`ask-matt` は `ea` へ経路を持たないため、その skill は pin しません。
+upstream は `setup-pre-commit` を `1320975` で削除しました。changeset は「後継 skill はない」と明記し、最後の手順が作業ツリーの変更をすべて commit する欠陥を理由にしています。その path は再登録しません。
 upstream は `resolving-merge-conflicts` を `daa01d8` で削除しました。archived のドキュメントは「後継 skill はない」と明記しているため、その path は再登録しません。
 `d81f3a183412` で engineering に昇格した `implement-spec`、`pr`、`retro` を登録し、`ask-matt` が指す経路と揃えています。既定の有効化はいずれも `true` です。
 domain 文書のファイル名は、外部 skill の指示上 `CONTEXT.md` / `CONTEXT-MAP.md` から `GLOSSARY.md` / `GLOSSARY-MAP.md` に変わっています。

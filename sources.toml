@@ -11,7 +11,7 @@ hermes = ["codex"]
 [[sources]]
 id = "mattpocock-skills"
 url = "https://github.com/mattpocock/skills.git"
-rev = "dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf"
+rev = "4cf254eb8ad1036500595515332f8b3030c25cce"
 license = "MIT"
 
 [[sources]]
@@ -227,13 +227,6 @@ path = "skills/misc/scaffold-exercises"
 target = "skills/scaffold-exercises"
 
 [[assets]]
-id = "mattpocock/setup-pre-commit"
-source = "mattpocock-skills"
-kind = "skill"
-path = "skills/misc/setup-pre-commit"
-target = "skills/setup-pre-commit"
-
-[[assets]]
 id = "mattpocock/grill-me"
 source = "mattpocock-skills"
 kind = "skill"
@@ -305,7 +298,7 @@ target = "skills/unslop"
 [[sources]]
 id = "ponytail"
 url = "https://github.com/DietrichGebert/ponytail.git"
-rev = "5cc61361772831d090f2f4c37129580d3be692ff"
+rev = "c01848810e995f356b91dfcf5d1d24fa8c5dda67"
 license = "MIT"
 
 [[assets]]

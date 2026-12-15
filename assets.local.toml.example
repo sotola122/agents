@@ -46,7 +46,6 @@ harnesses = ["cursor"]
 "mattpocock/git-guardrails-claude-code" = false
 "mattpocock/migrate-to-shoehorn" = false
 "mattpocock/scaffold-exercises" = false
-"mattpocock/setup-pre-commit" = true
 "mattpocock/grill-me" = true
 "mattpocock/grilling" = true
 "mattpocock/handoff" = true

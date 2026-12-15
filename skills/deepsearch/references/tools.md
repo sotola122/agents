@@ -39,7 +39,40 @@ Run the same checks `fetch.py` uses before placing a browser-saved file in `sour
 
 `scripts/chain.py find|refs|cites|author [--log <topic_dir> --round N]` queries OpenAlex. With `--log`, the listed works are appended to `queries.jsonl`.
 
+`DEEPSEARCH_MAILTO`, when it is one address with no spaces, is added to the User-Agent so OpenAlex can place the request in its polite pool. Leave it unset to keep the anonymous agent string. The agent does not invent an address.
+
 Use the anonymous daily allowance. Do not create an API key or register payment. A paper about a year old may return zero references and citations because indexing is behind; search the saved reference section and the web, and do not treat zero as absence. Check the year and title of a `find` candidate before using it. A name search prints other author candidates as `# 別の候補`; confirm affiliation and work count before accepting the first hit. Older author records may lack an ID or merge several people. Compare `chain.py author` with a publication list from the person's own page. Full-width punctuation is treated as a word break, and a single non-ASCII title longer than 12 characters is retried from its first 10 characters.
+
+## scholar.py
+
+`scripts/scholar.py search <query> [--db openalex,crossref,pubmed,s2,arxiv,jstage,cinii | --preset bio|neuro|humanities|ja|all] [--year-from YYYY] [--year-to YYYY] [--limit N] [--oa-only] [--topic <topic_dir>] [--log --round N [--route R1]]`
+
+One paper's references, citations, and authors stay on `chain.py`. A keyword search across open databases, with deterministic dedup (normalized DOI or arXiv id, then PMID/PMCID/CRID, then a normalized title of at least 12 characters plus first-author surname and year), is `scholar.py`. Results append to `<topic_dir>/candidates.jsonl`. `--log` also appends each database query to `queries.jsonl`.
+
+Optional environment variables, read only from the environment: `DEEPSEARCH_MAILTO` (Crossref, OpenAlex, PubMed polite pool), `DEEPSEARCH_OPENALEX_API_KEY`, `DEEPSEARCH_NCBI_API_KEY`, `DEEPSEARCH_S2_API_KEY`, `DEEPSEARCH_CINII_APPID`. A missing CiNii app id skips CiNii and continues with the others. One database's rate limit or outage does not stop the rest. Secret query parameters and `mailto=` / `email=` values are masked before they are logged.
+
+J-STAGE raw XML is not written to disk. A commercial user applies to JST themselves.
+
+## biblio.py
+
+No network.
+
+- `export <topic_dir> [--format bib|ris|both] [--scope saved|candidates]` writes `bibliography.bib` and `bibliography.ris` as UTF-8 with TeX and RIS tag injection neutralized. DOI and URL values are kept.
+- `prisma <topic_dir>` writes `prisma-s.json` and `prisma-s.md` from `queries.jsonl`, `candidates.jsonl`, `fetch-log.jsonl`, and `sources/`, and checks that raw hits minus duplicates equal unique candidates.
+- `queue <topic_dir> [--proxy-template URL]` writes unpaid or failed items to `paywall-queue.json` and `inbox/<stem>.meta.json` stubs. An existing `.meta.json` is kept unless `--overwrite-meta`. A proxy template (`DEEPSEARCH_PROXY_TEMPLATE` or `--proxy-template`) is recorded only in `paywall-queue.json`. Public files keep the canonical DOI URL.
+
+## access.py
+
+Fail closed. With no approved `access-config.json`, `access.py` connects to nothing and exits 3.
+
+The user, after reading the terms, runs `init-config <topic_dir> (--allow-tdm-api | --allow-browser-session) --i-accept-terms` and, for the browser path, `login`. The agent does not run either command. This is the same boundary as `DEEPSEARCH_ALLOW_PRIVATE`.
+
+`fetch <topic_dir> (--doi DOI | --url URL | --from-queue) [--no-browser] [--max-items N]` then uses only the paths the user enabled:
+
+- Official TDM APIs: Elsevier (`DEEPSEARCH_ELSEVIER_API_KEY`, optional `DEEPSEARCH_ELSEVIER_INSTTOKEN`), Springer Nature (`DEEPSEARCH_SPRINGER_OA_API_KEY` / `DEEPSEARCH_SPRINGER_TDM_API_KEY`), Wiley (`DEEPSEARCH_WILEY_TDM_TOKEN`). A one-page preview or an empty JATS body is not saved as the full text; the run tries the next path.
+- A dedicated Playwright profile under the OS user state directory (`…/deepsearch/browser-profiles/<name>`), not the daily browser. Sandbox on, pipe transport, service workers blocked, no `--no-sandbox` and no remote debugging port. Every redirect hop is checked again. A CAPTCHA or an expired login stops the run (exit 3). Profiles stay out of the repository, the topic, `~/research`, and `.research`.
+
+Saved files join `sources/` through the same checks as `fetch.py`. Playwright missing, no GUI, or no entitlement falls back to `biblio.py queue`, a file the user saves into `inbox/`, and `ingest.py --inbox --move-processed`. `status` prints whether settings exist, not secret values.
 
 ## report.py, digest.py, and watch.py
 
@@ -66,5 +99,8 @@ Gear 1 uses the scripts above. The rest are specified in [gear2.md](gear2.md) an
 | `audit.py` | `premise`, `pack`, `verify-pack`, `blind-generate`, `blind-grade`, `open-test`, `verdict` | gear3 |
 | `view.py` | `build` | gear3 |
 | `premises_watch.py` | `propose`, `approve`, `reject`, `pause`, `list`, `check`, `escalate`, `dismiss` | gear3 |
+| `scholar.py` | `search` | gear2 |
+| `biblio.py` | `export`, `prisma`, `queue` | gear2 |
+| `access.py` | `status`, `fetch`; user-only `init-config`, `login`, `logout` | gear2 |
 
 `_core.py` is a library, not a command: destination checks, origin normalization, quote verification, `sources/` hashes, and atomic writes. Exit 0 is success, 1 is a check or input failure, 2 is usage. Exit 3 from `frontier.py` or `adapter.py` is a rule refusal. `experiment.py` uses 3 for missing T1 approval and 4 for missing T2 isolation.
