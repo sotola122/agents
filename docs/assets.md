@@ -46,8 +46,8 @@ yomiyasuのskillは公式リポジトリをcommit `f0b626fd7f7a4d466e0f6c6abb31d
 lint が Unicode 由来の絵文字表を埋め込んでいるため、skill ディレクトリ内の `LICENSE`（MIT）と `UNICODE-LICENSE.txt`（Unicode License V3。リポジトリルートと同一）も一緒に配布します。vendored の本文は編集しません。
 frontmatter の `allowed-tools` は Claude Code 向けで、スクリプト経路に `${CLAUDE_SKILL_DIR}` を使います。Claude Code 以外ではこの変数は展開されないため、SKILL.md の指示どおりスキルディレクトリの絶対パスに置き換えて実行します。
 
-mattpocock/skills は commit `4cf254eb8ad1036500595515332f8b3030c25cce` で固定します。
-直前の pin `dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf` から、登録済み skill で変わったのは4つです。`code-review` はサブエージェント報告の 400 語上限を外します。`implement` は、そのセッションで作ったコミットを `code-review` に渡します。`improve-codebase-architecture` は `codebase-design` を skill 名で指します。`teach` は、そのセッションで開いた URL だけを引用します。未登録の in-progress `perfect-docs`、`software-factory`、および `chief-of-staff` から改名された `ea` は登録しません。`ask-matt` は `ea` へ経路を持たないため、その skill は pin しません。
+mattpocock/skills は commit `61703f8f71d668e40369940cc95e0d758d02e67b` で固定します。
+直前の pin `4cf254eb8ad1036500595515332f8b3030c25cce` から、登録済み skill で変わったのは2つです。`setup-matt-pocock-skills` は、symlink の先を編集する指示を外します。その指示はリポジトリの外のファイルを変えることがありました。`wayfinder` は、research チケットが必ず grilling チケットをブロックし、**Not yet specified** が空になるまで map を完了にしません。未登録の in-progress `perfect-docs`、`software-factory`、および `chief-of-staff` から改名された `ea` は登録しません。`ask-matt` は `ea` へ経路を持たないため、その skill は pin しません。
 upstream は `setup-pre-commit` を `1320975` で削除しました。changeset は「後継 skill はない」と明記し、最後の手順が作業ツリーの変更をすべて commit する欠陥を理由にしています。その path は再登録しません。
 upstream は `resolving-merge-conflicts` を `daa01d8` で削除しました。archived のドキュメントは「後継 skill はない」と明記しているため、その path は再登録しません。
 `d81f3a183412` で engineering に昇格した `implement-spec`、`pr`、`retro` を登録し、`ask-matt` が指す経路と揃えています。既定の有効化はいずれも `true` です。
