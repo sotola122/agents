@@ -4,325 +4,325 @@ schema_version = 1
 [[assets]]
 id = "mattpocock/ask-matt"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "20cbca8319d2b6549346d470188aee921500f2338885059f6ec41dea892dee97"
 target = "skills/ask-matt"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/ask-matt"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/ask-matt"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/code-review"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "67e625b1f5b582590499dab9aa8db9fc1ae352b76d90a24bbf5277fd16d0798e"
 target = "skills/code-review"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/code-review"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/code-review"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/codebase-design"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "573a1ee84df2fc822e6be6f0a7ee39a1477108051e37e316aafc577e5bb3a15d"
 target = "skills/codebase-design"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/codebase-design"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/codebase-design"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/diagnosing-bugs"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "cff3111c2e66dbcba9195a25a12a908631a63d7d30f8498106dcdd252e7813e4"
 target = "skills/diagnosing-bugs"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/diagnosing-bugs"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/diagnosing-bugs"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/domain-modeling"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "7f1411d5f88aaf766ab309772814f72b898fc4e5de7128108a2569355851796b"
 target = "skills/domain-modeling"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/domain-modeling"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/domain-modeling"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/grill-with-docs"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "46f88150adbdcf1a50a904993eb57defe54acdc976f273855b5043fb684f8aeb"
 target = "skills/grill-with-docs"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/grill-with-docs"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/grill-with-docs"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/implement"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "b8b8629b346c104aefa08d70ec7a5cf8831cb287c06dae0aa55e0b081ea8db35"
 target = "skills/implement"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/implement"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/implement"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/implement-spec"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "ac86529203ee7bb91ef5dc9dbf896e2d21934ee7d10d4186f1a616f4dd256037"
 target = "skills/implement-spec"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/implement-spec"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/implement-spec"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/improve-codebase-architecture"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "16bc7cc60ab59adafcc003b988e58fd206a47f508bb394d6e7e7bd2de369dddf"
 target = "skills/improve-codebase-architecture"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/improve-codebase-architecture"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/improve-codebase-architecture"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/prototype"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "2de5d6abd63145f612057c927ed8580b125bdb14380f12c1e58eb2632b01c363"
 target = "skills/prototype"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/prototype"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/prototype"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/pr"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "d4735bdd35cfa7661dec3656e6d4d4b318ec53637cf6790d1a85101e80251c8f"
 target = "skills/pr"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/pr"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/pr"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/research"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "fb775ad64c8eab768512c500ec76d75d468ecdbf36d9340d5738149ac5cc65bf"
 target = "skills/research"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/research"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/research"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/retro"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "d875f7ee25e64d3ab8454dc7a69ce16feb38f9faa216c358f3cd7c4392d71ccf"
 target = "skills/retro"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/retro"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/retro"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/setup-matt-pocock-skills"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
-export_hash = "7b9023c73457bc7ed1cebad25ab12bd710289d690016c5382c910dfa69c39d99"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
+export_hash = "105cc711004a1bfa0dce3dd2b191e50be463fb3d512c7136bd94f0b2b7bedee0"
 target = "skills/setup-matt-pocock-skills"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/setup-matt-pocock-skills"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/setup-matt-pocock-skills"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/tdd"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "f503136756bba00b058e147c351e00fcb5f94d4ec22d3c8c3c67df9524319ee8"
 target = "skills/tdd"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/tdd"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/tdd"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/to-spec"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "2a411df805627225c48689a544139e2b3df36f0e66cbe4a387218d8ec017b541"
 target = "skills/to-spec"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/to-spec"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/to-spec"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/to-tickets"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "ccd6142b9d21a17b8eee46d2345728b5dee1ecfca4540d9b9f853d53b190ee16"
 target = "skills/to-tickets"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/to-tickets"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/to-tickets"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/triage"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "29a2832c075035bd8914594503bbf9d7e3e1e839bcdb6c3879b65029423297c2"
 target = "skills/triage"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/triage"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/triage"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/wayfinder"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "cdff5581a1ddd9ce470995d4a40c3a31293a6a3bc917bed48d160888f4451f56"
 target = "skills/wayfinder"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/wayfinder"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/wayfinder"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/wizard"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
-export_hash = "dcf92a3528a934eed9086b118070515e8b9aa03c00b1a9e3809ed5a4d65b03a6"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
+export_hash = "765b653453eb04d6875c1e82e5b569dd17cda3dc825aac609a05956244872fc7"
 target = "skills/wizard"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/wizard"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/wizard"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/claude-handoff"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "0117166111b80a21dff40fc4a7ca5e07b8a7c74625ec40a6b68663f85edf42f0"
 target = "skills/claude-handoff"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/claude-handoff"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/claude-handoff"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/loop-me"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "60fe3ff629ce8bc68a6e4fd040e19e27eb7646357d598daa278ecfca05f4adfe"
 target = "skills/loop-me"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/loop-me"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/loop-me"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/setup-ts-deep-modules"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "d2d3f57042471d827f63551562b10a9f5906f587a8f7a85f7dd6cff4ff94980a"
 target = "skills/setup-ts-deep-modules"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/setup-ts-deep-modules"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/setup-ts-deep-modules"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/writing-beats"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "d3e5846539acdad2f942189cc309e7f75b3747691a161375f0bcf2c89ac0fd78"
 target = "skills/writing-beats"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/writing-beats"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/writing-beats"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/writing-fragments"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "db3d13a7a3dc124df4bb5454bb97df9afe1f26ad727dcd02e76367591f09a06d"
 target = "skills/writing-fragments"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/writing-fragments"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/writing-fragments"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/writing-shape"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "4dcbba06952f7d594e811b16cdff29a8c2c18b1906fe7bf42c877610643c0218"
 target = "skills/writing-shape"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/writing-shape"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/writing-shape"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/git-guardrails-claude-code"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "5f79a9798d9b7056bea4c2f08ad8710c67325e77dd3581cc5b1281bc72ebe541"
 target = "skills/git-guardrails-claude-code"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/git-guardrails-claude-code"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/git-guardrails-claude-code"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/migrate-to-shoehorn"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "caac9ae6f10673d0a90b9133e17b178304fc8350c5cb671bff7dfbca2e401b85"
 target = "skills/migrate-to-shoehorn"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/migrate-to-shoehorn"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/migrate-to-shoehorn"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/scaffold-exercises"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "27d1072876652c941028328099b754fd306e22ef1ce7b915f8d5fb1f0b8f03a2"
 target = "skills/scaffold-exercises"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/scaffold-exercises"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/scaffold-exercises"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/grill-me"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "b45e522cf16f64d83523a8e4b21ba2fc2041eb17a8752ee8cdcceb20093ea123"
 target = "skills/grill-me"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/grill-me"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/grill-me"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/grilling"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "0b981e339d45bf40f962f9150adae212cda6f7242abc417109fd8ea9856e0f7f"
 target = "skills/grilling"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/grilling"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/grilling"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/handoff"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "e41ed38b34dec2aa54239d3f1567222e6bdd59470ac3f6a2afabf86f4280bccf"
 target = "skills/handoff"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/handoff"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/handoff"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/teach"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "5249c27614ca3f642e81cd73d68a3685a59bcc45ab9ec21dd9bcb20a89888fd7"
 target = "skills/teach"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/teach"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/teach"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/to-questionnaire"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "f74dcd5e466cc9088709ff4936c23ea9d38ec47ae8f559a6733bc4815d313571"
 target = "skills/to-questionnaire"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/to-questionnaire"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/to-questionnaire"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/wait-what"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "cef1071bfb3f5998647b81d9ba5a557114a5585a79cae980bc6e4656a390aee1"
 target = "skills/wait-what"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/wait-what"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/wait-what"
 source_is_file = false
 
 [[assets]]
 id = "mattpocock/writing-for-agents"
 source = "mattpocock-skills"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 export_hash = "dfd90465d4729b1e74e770aed3ae93397a565a5776f60d3332c254ca04b32fb9"
 target = "skills/writing-for-agents"
-cache = ".cache/sources/mattpocock-skills/61703f8f71d668e40369940cc95e0d758d02e67b/writing-for-agents"
+cache = ".cache/sources/mattpocock-skills/6634aff3416b6cd9cc6ac825ab68349096ff35eb/writing-for-agents"
 source_is_file = false
 
 [[assets]]
@@ -337,10 +337,10 @@ source_is_file = false
 [[assets]]
 id = "heydamir/unslop"
 source = "unslop"
-rev = "896748a3220f50b16070b065941d9abba9e9b4f3"
-export_hash = "534e79afed91d0a3225fee1bf2a2c7d3a763aaddeb4f87f66004be1cc9d1dbc6"
+rev = "7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd"
+export_hash = "3e3c19c7525045bcf22b158e8d39eae84bf8fa985764f52cca5454924a3bf4b1"
 target = "skills/unslop"
-cache = ".cache/sources/unslop/896748a3220f50b16070b065941d9abba9e9b4f3/unslop"
+cache = ".cache/sources/unslop/7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd/unslop"
 source_is_file = false
 
 [[assets]]
@@ -409,8 +409,8 @@ source_is_file = false
 [[assets]]
 id = "nanaism/yomiyasu"
 source = "yomiyasu"
-rev = "f0b626fd7f7a4d466e0f6c6abb31dcd282c1164b"
-export_hash = "7402fda8acee40e2737ff3a03e4607a94edf8a2898434c96e5f0e8131d7007d5"
+rev = "d0cb703cbca12320bbd800bd7a3ec3fd35a03288"
+export_hash = "304ba11e66a612d62f91624d54ca6ef2be7b8f75a125b29dc13ff811ce0b3f2d"
 target = "skills/yomiyasu"
-cache = ".cache/sources/yomiyasu/f0b626fd7f7a4d466e0f6c6abb31dcd282c1164b/yomiyasu"
+cache = ".cache/sources/yomiyasu/d0cb703cbca12320bbd800bd7a3ec3fd35a03288/yomiyasu"
 source_is_file = false

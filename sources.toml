@@ -11,7 +11,7 @@ hermes = ["codex"]
 [[sources]]
 id = "mattpocock-skills"
 url = "https://github.com/mattpocock/skills.git"
-rev = "61703f8f71d668e40369940cc95e0d758d02e67b"
+rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
 license = "MIT"
 
 [[sources]]
@@ -278,7 +278,7 @@ target = "skills/writing-for-agents"
 [[sources]]
 id = "unslop"
 url = "https://github.com/heydamir/unslop.git"
-rev = "896748a3220f50b16070b065941d9abba9e9b4f3"
+rev = "7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd"
 license = "CC-BY-4.0"
 
 [[assets]]
@@ -353,7 +353,7 @@ target = "skills/ponytail-task-to-pr"
 [[sources]]
 id = "yomiyasu"
 url = "https://github.com/nanaism/yomiyasu.git"
-rev = "f0b626fd7f7a4d466e0f6c6abb31dcd282c1164b"
+rev = "d0cb703cbca12320bbd800bd7a3ec3fd35a03288"
 license = "MIT"
 
 # skills/yomiyasu already contains LICENSE and UNICODE-LICENSE.txt (same bytes

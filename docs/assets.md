@@ -31,23 +31,23 @@ Herdrの操作skillは公式リポジトリをcommit `fc0f99a5c54e40e60270c4f91c
 `skills/herdr` の tree は直前の pin `e8d7d9705a7a2c89cef4dd42079379f05685af87` と同一です。進めた差分は、Copilot の作業状態と権限の検出、OSC 7501 の program status、pane の識別と状態です。待機時間の要件は変わりません。
 このskillは`HERDR_ENV=1`のmanaged pane内だけで動作し、実際のcommand構文はinstalled `herdr` binaryのhelpを正とします。
 
-unslopのskillは https://github.com/heydamir/unslop をcommit `896748a3220f50b16070b065941d9abba9e9b4f3`で固定して取り込みます。
+unslopのskillは https://github.com/heydamir/unslop をcommit `7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd`で固定して取り込みます。
 vibecodedなUIを、製品に合う画面へ直すskillです。ライセンスは CC-BY-4.0 です。
-`skills/unslop` の tree は直前の pin `8091f22aaf303843caf45528541f746b4767e3de` と同一です。進めた差分は README の案内文だけで、skill には入りません。
+直前の pin `896748a3220f50b16070b065941d9abba9e9b4f3` から、画像生成の前に方向と一緒に確認し、空の実績欄を架空の数字や引用で埋めず、story の step 0 は実物の画面のままにします。`snapshot.mjs` は入力フォルダの外の stylesheet を読まず、Windows の絶対パスを受けます。`story.mjs` は story のメタデータを ffmpeg より先に検査し、ルートの story と出力先フォルダを扱います。
 path は `skills/unslop`、配布先は `skills/unslop` です。SKILL.md の相対参照（agents/・references/・scripts/）をそのまま配布します。
 
 ponytailのskillは公式リポジトリをcommit `c01848810e995f356b91dfcf5d1d24fa8c5dda67`（v5.4.0 の 4 commit 後）で固定して取り込みます。
 7本（`ponytail`、`ponytail-review`、`ponytail-audit`、`ponytail-debt`、`ponytail-gain`、`ponytail-help`、`ponytail-task-to-pr`）を `sources.toml` に記載し、既定の有効化は `ponytail` と `ponytail-review` のみです。
 7本の skill tree は直前の pin `5cc61361772831d090f2f4c37129580d3be692ff` と同一です。進めた差分は、取り込まない band の記録（古いチャット合計とサブエージェント使用量）です。
 
-yomiyasuのskillは公式リポジトリをcommit `f0b626fd7f7a4d466e0f6c6abb31dcd282c1164b`（v3.5.1）で固定して取り込みます。
-直前の pin `5477b4b9da5a08efce256abb1bb64174315fe78e`（v3.5.0）から、配布する差分は version と、リスト項目内のコード囲みをタブ位置まで広げて読むことです。SKILL.md の本文は version 以外変わりません。ファイルの追加と削除はなく、path は `skills/yomiyasu` のままです。
+yomiyasuのskillは公式リポジトリをcommit `d0cb703cbca12320bbd800bd7a3ec3fd35a03288`（v3.6.0）で固定して取り込みます。
+直前の pin `f0b626fd7f7a4d466e0f6c6abb31dcd282c1164b`（v3.5.1）から、配布する差分は version、`references/calques.md` の「枝」、lint の branch 形、diff の24時制、リストと引用の中のタブを4列ごとに広げて読むことです。SKILL.md の本文は version 以外変わりません。ファイルの追加と削除はなく、path は `skills/yomiyasu` のままです。
 スキル本体は `skills/yomiyasu/` にあり、SKILL.md の相対参照（references/・scripts/・assets/）をそのまま配布します。
 lint が Unicode 由来の絵文字表を埋め込んでいるため、skill ディレクトリ内の `LICENSE`（MIT）と `UNICODE-LICENSE.txt`（Unicode License V3。リポジトリルートと同一）も一緒に配布します。vendored の本文は編集しません。
 frontmatter の `allowed-tools` は Claude Code 向けで、スクリプト経路に `${CLAUDE_SKILL_DIR}` を使います。Claude Code 以外ではこの変数は展開されないため、SKILL.md の指示どおりスキルディレクトリの絶対パスに置き換えて実行します。
 
-mattpocock/skills は commit `61703f8f71d668e40369940cc95e0d758d02e67b` で固定します。
-直前の pin `4cf254eb8ad1036500595515332f8b3030c25cce` から、登録済み skill で変わったのは2つです。`setup-matt-pocock-skills` は、symlink の先を編集する指示を外します。その指示はリポジトリの外のファイルを変えることがありました。`wayfinder` は、research チケットが必ず grilling チケットをブロックし、**Not yet specified** が空になるまで map を完了にしません。未登録の in-progress `perfect-docs`、`software-factory`、および `chief-of-staff` から改名された `ea` は登録しません。`ask-matt` は `ea` へ経路を持たないため、その skill は pin しません。
+mattpocock/skills は commit `6634aff3416b6cd9cc6ac825ab68349096ff35eb` で固定します。
+直前の pin `61703f8f71d668e40369940cc95e0d758d02e67b` から、登録済み skill で変わったのは2つです。`wizard` は、読めない `.env` の値を Enter で空にせず、もう一度入力させます。`setup-matt-pocock-skills` の GitLab 手順は、merge request へのコメントを `glab mr note create` にします。未登録の in-progress `perfect-docs`、`software-factory`、および `chief-of-staff` から改名された `ea` は登録しません。`ask-matt` は `ea` へ経路を持たないため、その skill は pin しません。
 upstream は `setup-pre-commit` を `1320975` で削除しました。changeset は「後継 skill はない」と明記し、最後の手順が作業ツリーの変更をすべて commit する欠陥を理由にしています。その path は再登録しません。
 upstream は `resolving-merge-conflicts` を `daa01d8` で削除しました。archived のドキュメントは「後継 skill はない」と明記しているため、その path は再登録しません。
 `d81f3a183412` で engineering に昇格した `implement-spec`、`pr`、`retro` を登録し、`ask-matt` が指す経路と揃えています。既定の有効化はいずれも `true` です。
