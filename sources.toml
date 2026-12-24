@@ -11,7 +11,7 @@ hermes = ["codex"]
 [[sources]]
 id = "mattpocock-skills"
 url = "https://github.com/mattpocock/skills.git"
-rev = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
+rev = "688f28b1fffc493a91d0d92f4a41ec1a8a853194"
 license = "MIT"
 
 [[sources]]
@@ -353,7 +353,7 @@ target = "skills/ponytail-task-to-pr"
 [[sources]]
 id = "yomiyasu"
 url = "https://github.com/nanaism/yomiyasu.git"
-rev = "d0cb703cbca12320bbd800bd7a3ec3fd35a03288"
+rev = "c39bffbcac7461f8d93c4f7c0c379d691ad947bc"
 license = "MIT"
 
 # skills/yomiyasu already contains LICENSE and UNICODE-LICENSE.txt (same bytes

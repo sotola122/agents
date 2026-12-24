@@ -40,14 +40,14 @@ ponytailのskillは公式リポジトリをcommit `c01848810e995f356b91dfcf5d1d2
 7本（`ponytail`、`ponytail-review`、`ponytail-audit`、`ponytail-debt`、`ponytail-gain`、`ponytail-help`、`ponytail-task-to-pr`）を `sources.toml` に記載し、既定の有効化は `ponytail` と `ponytail-review` のみです。
 7本の skill tree は直前の pin `5cc61361772831d090f2f4c37129580d3be692ff` と同一です。進めた差分は、取り込まない band の記録（古いチャット合計とサブエージェント使用量）です。
 
-yomiyasuのskillは公式リポジトリをcommit `d0cb703cbca12320bbd800bd7a3ec3fd35a03288`（v3.6.0）で固定して取り込みます。
-直前の pin `f0b626fd7f7a4d466e0f6c6abb31dcd282c1164b`（v3.5.1）から、配布する差分は version、`references/calques.md` の「枝」、lint の branch 形、diff の24時制、リストと引用の中のタブを4列ごとに広げて読むことです。SKILL.md の本文は version 以外変わりません。ファイルの追加と削除はなく、path は `skills/yomiyasu` のままです。
+yomiyasuのskillは公式リポジトリをcommit `c39bffbcac7461f8d93c4f7c0c379d691ad947bc`（v3.6.1）で固定して取り込みます。
+直前の pin `d0cb703cbca12320bbd800bd7a3ec3fd35a03288`（v3.6.0）から、配布する差分は version と、リスト項目の中身の列より先の引用・リスト記号の読み方、および問いの形の依頼を打ち消した依頼にした推敲の diff です。SKILL.md の本文は version 以外変わりません。ファイルの追加と削除はなく、path は `skills/yomiyasu` のままです。
 スキル本体は `skills/yomiyasu/` にあり、SKILL.md の相対参照（references/・scripts/・assets/）をそのまま配布します。
 lint が Unicode 由来の絵文字表を埋め込んでいるため、skill ディレクトリ内の `LICENSE`（MIT）と `UNICODE-LICENSE.txt`（Unicode License V3。リポジトリルートと同一）も一緒に配布します。vendored の本文は編集しません。
 frontmatter の `allowed-tools` は Claude Code 向けで、スクリプト経路に `${CLAUDE_SKILL_DIR}` を使います。Claude Code 以外ではこの変数は展開されないため、SKILL.md の指示どおりスキルディレクトリの絶対パスに置き換えて実行します。
 
-mattpocock/skills は commit `6634aff3416b6cd9cc6ac825ab68349096ff35eb` で固定します。
-直前の pin `61703f8f71d668e40369940cc95e0d758d02e67b` から、登録済み skill で変わったのは2つです。`wizard` は、読めない `.env` の値を Enter で空にせず、もう一度入力させます。`setup-matt-pocock-skills` の GitLab 手順は、merge request へのコメントを `glab mr note create` にします。未登録の in-progress `perfect-docs`、`software-factory`、および `chief-of-staff` から改名された `ea` は登録しません。`ask-matt` は `ea` へ経路を持たないため、その skill は pin しません。
+mattpocock/skills は commit `688f28b1fffc493a91d0d92f4a41ec1a8a853194` で固定します。
+直前の pin `6634aff3416b6cd9cc6ac825ab68349096ff35eb` から、登録済み skill で変わったのは `domain-modeling` だけです。一つの文脈で汎用の名詞が二つの意味になるときは、持ち主の概念で限定します（**Message Action**、**Action** ではない）。別文脈では文脈が限定するので裸のままにします。`docs/` の aihero.dev リンクは skill tree に入りません。未登録の in-progress `perfect-docs`、`software-factory`、および `chief-of-staff` から改名された `ea` は登録しません。`ask-matt` は `ea` へ経路を持たないため、その skill は pin しません。
 upstream は `setup-pre-commit` を `1320975` で削除しました。changeset は「後継 skill はない」と明記し、最後の手順が作業ツリーの変更をすべて commit する欠陥を理由にしています。その path は再登録しません。
 upstream は `resolving-merge-conflicts` を `daa01d8` で削除しました。archived のドキュメントは「後継 skill はない」と明記しているため、その path は再登録しません。
 `d81f3a183412` で engineering に昇格した `implement-spec`、`pr`、`retro` を登録し、`ask-matt` が指す経路と揃えています。既定の有効化はいずれも `true` です。
