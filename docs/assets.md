@@ -31,9 +31,9 @@ Herdrの操作skillは公式リポジトリをcommit `fc0f99a5c54e40e60270c4f91c
 `skills/herdr` の tree は直前の pin `e8d7d9705a7a2c89cef4dd42079379f05685af87` と同一です。進めた差分は、Copilot の作業状態と権限の検出、OSC 7501 の program status、pane の識別と状態です。待機時間の要件は変わりません。
 このskillは`HERDR_ENV=1`のmanaged pane内だけで動作し、実際のcommand構文はinstalled `herdr` binaryのhelpを正とします。
 
-unslopのskillは https://github.com/heydamir/unslop をcommit `7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd`で固定して取り込みます。
+unslopのskillは https://github.com/heydamir/unslop をcommit `86c7e48a902b3ebab404a79489efdf16ae068773`で固定して取り込みます。
 vibecodedなUIを、製品に合う画面へ直すskillです。ライセンスは CC-BY-4.0 です。
-直前の pin `896748a3220f50b16070b065941d9abba9e9b4f3` から、画像生成の前に方向と一緒に確認し、空の実績欄を架空の数字や引用で埋めず、story の step 0 は実物の画面のままにします。`snapshot.mjs` は入力フォルダの外の stylesheet を読まず、Windows の絶対パスを受けます。`story.mjs` は story のメタデータを ffmpeg より先に検査し、ルートの story と出力先フォルダを扱います。
+直前の pin `7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd` から、SKILL.md は変わりません。`snapshot.mjs` は文書の base URL からリンクと CSS を解決し、空白や括弧を含む引用 URL と SVG のフラグメントを残し、保存するコピーを UTF-8 にします。`story.mjs` は引用符付きのメタデータを読み、文字を書記素の単位で分け、フレームを一時ディレクトリに書きます。`.htm` は `text/html` で返します。
 path は `skills/unslop`、配布先は `skills/unslop` です。SKILL.md の相対参照（agents/・references/・scripts/）をそのまま配布します。
 
 ponytailのskillは公式リポジトリをcommit `c01848810e995f356b91dfcf5d1d24fa8c5dda67`（v5.4.0 の 4 commit 後）で固定して取り込みます。
@@ -46,8 +46,8 @@ yomiyasuのskillは公式リポジトリをcommit `c39bffbcac7461f8d93c4f7c0c379
 lint が Unicode 由来の絵文字表を埋め込んでいるため、skill ディレクトリ内の `LICENSE`（MIT）と `UNICODE-LICENSE.txt`（Unicode License V3。リポジトリルートと同一）も一緒に配布します。vendored の本文は編集しません。
 frontmatter の `allowed-tools` は Claude Code 向けで、スクリプト経路に `${CLAUDE_SKILL_DIR}` を使います。Claude Code 以外ではこの変数は展開されないため、SKILL.md の指示どおりスキルディレクトリの絶対パスに置き換えて実行します。
 
-mattpocock/skills は commit `688f28b1fffc493a91d0d92f4a41ec1a8a853194` で固定します。
-直前の pin `6634aff3416b6cd9cc6ac825ab68349096ff35eb` から、登録済み skill で変わったのは `domain-modeling` だけです。一つの文脈で汎用の名詞が二つの意味になるときは、持ち主の概念で限定します（**Message Action**、**Action** ではない）。別文脈では文脈が限定するので裸のままにします。`docs/` の aihero.dev リンクは skill tree に入りません。未登録の in-progress `perfect-docs`、`software-factory`、および `chief-of-staff` から改名された `ea` は登録しません。`ask-matt` は `ea` へ経路を持たないため、その skill は pin しません。
+mattpocock/skills は commit `a4351dd7ce7ab86cc94a183efb05abaccbae2470` で固定します。
+直前の pin `688f28b1fffc493a91d0d92f4a41ec1a8a853194` から、登録済み skill で変わったのは2つです。`implement` は、振る舞いを変える前に `tdd` を呼びます。`improve-codebase-architecture` の HTML レポートは Mermaid の `securityLevel: "loose"` を外し、既定の strict で描きます。`grilling` の変更は同じ範囲で revert され、skill tree は変わりません。未登録の in-progress `perfect-docs`、`software-factory`、および `chief-of-staff` から改名された `ea` は登録しません。`ask-matt` は `ea` へ経路を持たないため、その skill は pin しません。
 upstream は `setup-pre-commit` を `1320975` で削除しました。changeset は「後継 skill はない」と明記し、最後の手順が作業ツリーの変更をすべて commit する欠陥を理由にしています。その path は再登録しません。
 upstream は `resolving-merge-conflicts` を `daa01d8` で削除しました。archived のドキュメントは「後継 skill はない」と明記しているため、その path は再登録しません。
 `d81f3a183412` で engineering に昇格した `implement-spec`、`pr`、`retro` を登録し、`ask-matt` が指す経路と揃えています。既定の有効化はいずれも `true` です。

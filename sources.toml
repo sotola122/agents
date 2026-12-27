@@ -11,7 +11,7 @@ hermes = ["codex"]
 [[sources]]
 id = "mattpocock-skills"
 url = "https://github.com/mattpocock/skills.git"
-rev = "688f28b1fffc493a91d0d92f4a41ec1a8a853194"
+rev = "a4351dd7ce7ab86cc94a183efb05abaccbae2470"
 license = "MIT"
 
 [[sources]]
@@ -278,7 +278,7 @@ target = "skills/writing-for-agents"
 [[sources]]
 id = "unslop"
 url = "https://github.com/heydamir/unslop.git"
-rev = "7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd"
+rev = "86c7e48a902b3ebab404a79489efdf16ae068773"
 license = "CC-BY-4.0"
 
 [[assets]]
