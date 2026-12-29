@@ -1,6 +1,6 @@
 # Tool details
 
-Scripts need Python 3.10+ and the standard library. External commands are optional except when a source format requires them.
+Scripts need Python 3.10+ and the standard library. External commands are optional except when a source format requires them. On Windows, read `python3` in the examples as `python`. Generated next-step commands use the platform name. Standard output and standard error are UTF-8.
 
 ## fetch.py
 
@@ -53,13 +53,19 @@ Optional environment variables, read only from the environment: `DEEPSEARCH_MAIL
 
 J-STAGE raw XML is not written to disk. A commercial user applies to JST themselves.
 
+`scholar.py catalog [--query TEXT] [--platforms] [--limit N] [--json]` searches the bundled library catalog (`references/db-catalog.json`, 426 entries) and, with `--platforms`, the publisher table. It does not connect. Contract coverage is not guaranteed. `scholar.py search-url --platform NAME --query TEXT` builds a search URL for the user's browser and does not open it. A database with no stable deep link returns `supported: false` and exit 3.
+
+`--institution-profile FILE [--institution ID]`, or `DEEPSEARCH_INSTITUTION_PROFILE_FILE` and `DEEPSEARCH_INSTITUTION_ID`, limits catalog, route, and access results to that institution's databases. A manual-only platform stays manual-only. The profile may name a `proxy_template` with `{url_encoded}`.
+
 ## biblio.py
 
 No network.
 
 - `export <topic_dir> [--format bib|ris|both] [--scope saved|candidates]` writes `bibliography.bib` and `bibliography.ris` as UTF-8 with TeX and RIS tag injection neutralized. DOI and URL values are kept.
 - `prisma <topic_dir>` writes `prisma-s.json` and `prisma-s.md` from `queries.jsonl`, `candidates.jsonl`, `fetch-log.jsonl`, and `sources/`, and checks that raw hits minus duplicates equal unique candidates.
-- `queue <topic_dir> [--proxy-template URL]` writes unpaid or failed items to `paywall-queue.json` and `inbox/<stem>.meta.json` stubs. An existing `.meta.json` is kept unless `--overwrite-meta`. A proxy template (`DEEPSEARCH_PROXY_TEMPLATE` or `--proxy-template`) is recorded only in `paywall-queue.json`. Public files keep the canonical DOI URL.
+- `queue <topic_dir> [--proxy-template URL]` writes unpaid or failed items to `paywall-queue.json` and `inbox/<stem>.meta.json` stubs. An existing `.meta.json` is kept unless `--overwrite-meta`. A proxy template (`DEEPSEARCH_PROXY_TEMPLATE` or `--proxy-template`) is recorded only in `paywall-queue.json`. Public files keep the canonical DOI URL. Each queue item records `route_type`, `platform_id`, and `manual_only`. A manual-only item gets no proxy URL.
+- `route [--doi DOI] [--url URL] [--title TITLE] [--db NAME] [--topic-dir DIR] [--write-queue]` builds a fetch plan with no network. Steps run free OA (`fetch.py`), then official TDM (`access.py`), then the institutional browser (`access.py`), then a manual inbox save (`ingest.py`). Each step names the command and whether the user must opt in. `env_vars` shows presence only. An unsupported or refused destination exits 3 with `route_type: "unsupported"`.
+- Official TDM covers Elsevier, Springer Nature, Wiley, and the Nature and Cell Press imprints. SAGE, IEEE, ACM, JSTOR, Web of Science, and Scopus use the institutional browser after the user opts in. Taylor & Francis, Oxford, Cambridge, ACS, and the named Japanese newspaper and medical databases are manual-only: OA fetch or a file the user saves. Index databases have no full text; resolve the DOI and run `route --doi`.
 
 ## access.py
 
@@ -72,13 +78,13 @@ The user, after reading the terms, runs `init-config <topic_dir> (--allow-tdm-ap
 - Official TDM APIs: Elsevier (`DEEPSEARCH_ELSEVIER_API_KEY`, optional `DEEPSEARCH_ELSEVIER_INSTTOKEN`), Springer Nature (`DEEPSEARCH_SPRINGER_OA_API_KEY` / `DEEPSEARCH_SPRINGER_TDM_API_KEY`), Wiley (`DEEPSEARCH_WILEY_TDM_TOKEN`). A one-page preview or an empty JATS body is not saved as the full text; the run tries the next path.
 - A dedicated Playwright profile under the OS user state directory (`…/deepsearch/browser-profiles/<name>`), not the daily browser. Sandbox on, pipe transport, service workers blocked, no `--no-sandbox` and no remote debugging port. Every redirect hop is checked again. A CAPTCHA or an expired login stops the run (exit 3). Profiles stay out of the repository, the topic, `~/research`, and `.research`.
 
-Saved files join `sources/` through the same checks as `fetch.py`. Playwright missing, no GUI, or no entitlement falls back to `biblio.py queue`, a file the user saves into `inbox/`, and `ingest.py --inbox --move-processed`. `status` prints whether settings exist, not secret values.
+Saved files join `sources/` through the same checks as `fetch.py`. Playwright missing, no GUI, or no entitlement falls back to `biblio.py queue`, a file the user saves into `inbox/`, and `ingest.py --inbox --move-processed`. `status` prints whether settings exist, not secret values. `fetch` refuses TDM and institutional-browser retrieval for a manual-only publisher and leaves the item on the queue. If every queued item is manual-only, it exits 3. SAGE and Oxford AI-use warnings, and the IEEE note that the official API returns full text only for OA items, appear in `warnings`.
 
 ## report.py, digest.py, and watch.py
 
-- `scripts/report.py <topic_dir> [--check]` verifies `extracts.json` and writes `report.html`.
+- `scripts/report.py <topic_dir> [--check] [--strict-paper-check]` verifies `extracts.json` and writes `report.html`. A cited paper shows `データ整合性` from `paper-checks.json`.
 - `scripts/digest.py add <topic_dir> [--round N] [--by name]` appends search-hit JSON from stdin to `queries.jsonl`.
-- `scripts/digest.py <topic_dir> [--check]` verifies every explanatory sentence and writes `digest.html`.
+- `scripts/digest.py <topic_dir> [--check] [--strict-paper-check]` verifies every explanatory sentence and writes `digest.html`.
 - `scripts/watch.py add|list|check` reads RSS and Atom, including gzip. It rejects a feed that declares DOCTYPE or ENTITY, and a feed URL that contains whitespace or control characters. It uses the same public http(s) check and connect-time IP pin as `fetch.py`.
 
 `dashboard.py` is not bundled. One investigation does not need a cross-topic history page. The cross-topic shelf (`imogui`) is not bundled either; single-topic Gear 3 stays in this folder.
@@ -99,8 +105,9 @@ Gear 1 uses the scripts above. The rest are specified in [gear2.md](gear2.md) an
 | `audit.py` | `premise`, `pack`, `verify-pack`, `blind-generate`, `blind-grade`, `open-test`, `verdict` | gear3 |
 | `view.py` | `build` | gear3 |
 | `premises_watch.py` | `propose`, `approve`, `reject`, `pause`, `list`, `check`, `escalate`, `dismiss` | gear3 |
-| `scholar.py` | `search` | gear2 |
-| `biblio.py` | `export`, `prisma`, `queue` | gear2 |
+| `scholar.py` | `search`, `catalog`, `search-url` | gear2 |
+| `biblio.py` | `export`, `prisma`, `queue`, `route` | gear2 |
 | `access.py` | `status`, `fetch`; user-only `init-config`, `login`, `logout` | gear2 |
+| `paper_check.py` | `check`, `status`, `verify-topic` | paper-check |
 
 `_core.py` is a library, not a command: destination checks, origin normalization, quote verification, `sources/` hashes, and atomic writes. Exit 0 is success, 1 is a check or input failure, 2 is usage. Exit 3 from `frontier.py` or `adapter.py` is a rule refusal. `experiment.py` uses 3 for missing T1 approval and 4 for missing T2 isolation.

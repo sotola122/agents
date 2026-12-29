@@ -33,6 +33,7 @@ import hashlib
 import html
 import http.client
 import importlib.util
+import inspect
 import io
 import ipaddress
 import json
@@ -206,6 +207,44 @@ _PURCHASE_MARKERS = (
     "subscribe to this journal",
 )
 
+# 購入案内とは別に、アクセス拒否・購読必須を告げる画面の指標です。
+# 本文中に現れにくい「この記事へのアクセス」系の定型句だけを選び、疑わしい場合は取得失敗に倒します。
+_ACCESS_DENIED_MARKERS = (
+    "access denied",
+    "you do not have access",
+    "you don't have access",
+    "you do not currently have access",
+    "no access to this article",
+    "no access to this content",
+    "subscription required",
+    "a subscription is required",
+    "not entitled to access",
+    "403 forbidden",
+    "アクセス権がありません",
+    "閲覧権限がありません",
+    "購読が必要です",
+)
+
+# ログインしなければ本文を読めない画面の指標です。
+# 単なる「Sign in」リンク（ログイン済みページのヘッダーにも出ます）は含めません。
+_LOGIN_REQUIRED_MARKERS = (
+    "sign in to access",
+    "sign in to view",
+    "sign in to read",
+    "log in to access",
+    "log in to view",
+    "login to access",
+    "please log in to",
+    "please sign in to",
+    "login required",
+    "authentication required",
+    "ログインしてください",
+    "ログインが必要です",
+)
+
+# 1 件の文献で辿る PDF 候補の上限です。本文候補の試行を際限なく増やさないための歯止めです。
+MAX_PDF_CANDIDATE_ATTEMPTS = 6
+
 # ブラウザ起動引数に絶対に混入させてはならない危険フラグ（仕様 1・4.2）。
 _FORBIDDEN_BROWSER_ARGS = (
     "--no-sandbox",
@@ -305,11 +344,29 @@ def sanitize_text(value: object, *, multiline: bool = False) -> str:
     return " ".join(joined.split())
 
 
-def redact_secrets(text: object) -> str:
-    """URL クエリ内の秘密パラメータと環境変数の生 API キー／トークン値を [REDACTED] に伏せる。"""
+def redact_secrets(
+    text: object,
+    *,
+    institution_profile: dict[str, object] | None = None,
+) -> str:
+    """URL クエリ内の秘密パラメータ・機関非公開プロキシホストと環境変数の生 API キー／トークン値を [REDACTED] に伏せる。"""
     cleaned = sanitize_text(text)
-    cleaned = _URL_IN_TEXT.sub(lambda m: _core.redact_secret_url(m.group(0)), cleaned)
-    cleaned = _core.redact_secret_url(cleaned) if "api_key=" in cleaned.lower() or "token=" in cleaned.lower() else cleaned
+
+    def _mask_url(match: re.Match[str]) -> str:
+        raw_url = match.group(0)
+        if _core.is_proxy_host(raw_url, institution_profile=institution_profile):
+            return "[REDACTED_PROXY_URL]"
+        return _core.redact_secret_url(raw_url)
+
+    cleaned = _URL_IN_TEXT.sub(_mask_url, cleaned)
+    cleaned = (
+        _core.redact_secret_url(cleaned)
+        if "api_key=" in cleaned.lower() or "token=" in cleaned.lower()
+        else cleaned
+    )
+    cleaned = _core.redact_private_hosts_in_text(
+        cleaned, institution_profile=institution_profile
+    )
     for env_name in _SECRET_ENV_NAMES:
         secret = os.environ.get(env_name, "").strip()
         if secret:
@@ -1305,6 +1362,7 @@ def check_browser_request_route(
     *,
     resource_type: str = "document",
     is_navigation: bool = True,
+    institution_profile: dict[str, object] | None = None,
     resolver: Callable[[str], list[str]] | None = None,
     host_cache: dict[str, tuple[bool, str]] | None = None,
 ) -> tuple[bool, str]:
@@ -1346,6 +1404,18 @@ def check_browser_request_route(
     if _core.is_pirate_host(ascii_h):
         return False, "pirate_host_blocked"
 
+    if is_navigation or resource_type == "fetch":
+        url_doi = fetch.extract_doi(request_url) or _core.doi_from_url(request_url)
+        block_status, _plat, _warns, _reason = _evaluate_target_policy(
+            doi=url_doi,
+            url=request_url,
+            institution_profile=institution_profile,
+        )
+        if block_status == "manual_only":
+            return False, "manual_only_blocked"
+        if block_status == "not_at_institution":
+            return False, "not_at_institution_blocked"
+
     if host_cache is not None and ascii_h in host_cache:
         return host_cache[ascii_h]
 
@@ -1385,6 +1455,73 @@ def check_browser_request_route(
     return verdict
 
 
+def pdf_url_kind(url: str) -> str | None:
+    """URL の形から PDF 候補らしい経路かどうかを判定し、種別名を返します。該当しなければ None です。
+
+    出版社ごとの一般形（DOI 配下の pdf / epdf / pdfdirect、content/pdf、stamp 系、
+    article-pdf、末尾 .pdf）を系統横断で拾います。クエリ文字列やフラグメントが付いても
+    パス側で判定します。ここで候補になっても、保存前には必ずマジックバイトで検証します。
+    """
+    if not isinstance(url, str) or not url.strip():
+        return None
+    try:
+        parts = urllib.parse.urlsplit(url.strip())
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ("http", "https", ""):
+        return None
+    path = urllib.parse.unquote(parts.path or "").lower()
+    query = (parts.query or "").lower()
+    if path.endswith(".pdf"):
+        return "pdf_suffix"
+    if "/doi/pdf/" in path or path.endswith("/doi/pdf"):
+        return "doi_pdf"
+    if "/doi/epdf/" in path or path.endswith("/doi/epdf"):
+        return "doi_epdf"
+    if "/doi/pdfdirect/" in path or "/pdfdirect/" in path:
+        return "pdfdirect"
+    if "/content/pdf/" in path:
+        return "content_pdf"
+    if "/article-pdf/" in path:
+        return "article_pdf"
+    if "pdfft" in path:
+        return "pdfft"
+    # IEEE Xplore の stamp 系（/stamp/stamp.jsp?arnumber=...、/stampPDF/getPDF.jsp?...）です。
+    if "/stamp/stamp.jsp" in path or "/stamppdf/getpdf.jsp" in path or "/stamp/getpdf" in path:
+        return "stamp_pdf"
+    if path.endswith(("/pdf", "/full-pdf", "/download-pdf")):
+        return "pdf_path_tail"
+    # クエリで形式を指定する一般形です。値が pdf の場合だけを候補にします。
+    for key, value in urllib.parse.parse_qsl(query, keep_blank_values=True):
+        if key in ("format", "type", "download", "filetype") and value in ("pdf", "application/pdf"):
+            return "pdf_query_format"
+    return None
+
+
+def looks_like_pdf_response(content_type: str, url: str) -> bool:
+    """Content-Type と URL の形から、応答本文を PDF として確かめる価値があるかを判定します。
+
+    最終判定はマジックバイトで行います。ここは「HTML として描画する前にバイト列を見るか」の
+    入口判定であり、octet-stream 単独では候補にしません（URL の形と組み合わせた場合のみ）。
+    """
+    ctype = (content_type or "").split(";", 1)[0].strip().lower()
+    if ctype in ("application/pdf", "application/x-pdf", "application/acrobat"):
+        return True
+    kind = pdf_url_kind(url)
+    if kind is None:
+        return False
+    # 直接 PDF を返す形の URL は、Content-Type が誤っていてもバイト列で確かめます。
+    # ePDF ビューアのように HTML 表示が正規の形では、描画後の DOM を優先します。
+    if kind in ("pdf_suffix", "stamp_pdf", "content_pdf", "pdfdirect", "article_pdf", "pdfft"):
+        return True
+    return ctype not in ("text/html", "application/xhtml+xml")
+
+
+def is_pdf_payload(data: bytes) -> bool:
+    """バイト列が PDF マジックバイトで始まるかどうかを返します。HTML エラーページの誤保存を防ぎます。"""
+    return isinstance(data, (bytes, bytearray)) and bytes(data[:5]) == b"%PDF-"
+
+
 class _AcademicMetaHTMLParser(HTMLParser):
     """着地 HTML から Highwire Press citation_*・Dublin Core・JSON-LD・正規 PDF リンクを抽出する。"""
 
@@ -1398,6 +1535,7 @@ class _AcademicMetaHTMLParser(HTMLParser):
         self.pdfft_links: list[str] = []
         self.has_password_input = False
         self.iframe_srcs: list[str] = []
+        self.form_actions: list[str] = []
         self._in_title = False
         self._in_jsonld = False
         self._cur_jsonld: list[str] = []
@@ -1424,6 +1562,21 @@ class _AcademicMetaHTMLParser(HTMLParser):
             src = attr_map.get("src", "").strip()
             if src:
                 self.iframe_srcs.append(src)
+                # PDF ビューアを iframe で埋め込む出版社では、src 自体が PDF 候補になります。
+                self._note_pdf_link(src)
+        elif t == "form":
+            action = attr_map.get("action", "").strip()
+            if action:
+                self.form_actions.append(action)
+        elif t == "link":
+            # <link rel="alternate" type="application/pdf" href="..."> の一般形です。
+            href = attr_map.get("href", "").strip()
+            if href and "pdf" in attr_map.get("type", "").lower():
+                self._note_pdf_link(href, force=True)
+        elif t in ("embed", "object"):
+            src = (attr_map.get("src") or attr_map.get("data") or "").strip()
+            if src and ("pdf" in attr_map.get("type", "").lower() or pdf_url_kind(src) is not None):
+                self._note_pdf_link(src, force=True)
         elif t == "a":
             href = attr_map.get("href", "").strip()
             if not href or href.startswith(("#", "javascript:", "mailto:")):
@@ -1436,15 +1589,29 @@ class _AcademicMetaHTMLParser(HTMLParser):
             if "pdfft" in low_full or "/science/article/pii/" in low_full and "pdf" in low_full:
                 if full not in self.pdfft_links:
                     self.pdfft_links.append(full)
-            if (
-                low_full.endswith(".pdf")
-                or "/doi/pdf/" in low_full
-                or "/doi/pdfdirect/" in low_full
-                or "/content/pdf/" in low_full
-                or "pdf" in (attr_map.get("data-track-action", "") + " " + attr_map.get("class", "")).lower()
-            ):
+            label_hint = " ".join(
+                attr_map.get(k, "")
+                for k in ("data-track-action", "class", "id", "aria-label", "title", "rel")
+            ).lower()
+            if pdf_url_kind(full) is not None or "pdf" in label_hint:
                 if full not in self.pdf_links:
                     self.pdf_links.append(full)
+
+    def _note_pdf_link(self, raw_url: str, *, force: bool = False) -> None:
+        """相対 URL を絶対化して PDF 候補に加えます。重複と不正な形は捨てます。"""
+        raw = raw_url.strip()
+        if not raw or raw.startswith(("#", "javascript:", "mailto:", "data:")):
+            return
+        try:
+            full = urllib.parse.urljoin(self.base_url, raw)
+        except ValueError:
+            return
+        if not force and pdf_url_kind(full) is None:
+            return
+        if "pdfft" in full.lower() and full not in self.pdfft_links:
+            self.pdfft_links.append(full)
+        if full not in self.pdf_links:
+            self.pdf_links.append(full)
 
     def handle_endtag(self, tag: str) -> None:
         t = tag.lower()
@@ -1581,12 +1748,13 @@ def extract_academic_metadata(html_text: str, page_url: str) -> dict[str, object
             authors.append(parsed_au)
 
     citation_pdf_urls: list[str] = []
-    for raw_pdf in mm.get("citation_pdf_url", []):
-        cleaned_pdf = sanitize_text(raw_pdf)
-        if cleaned_pdf:
-            full_pdf = urllib.parse.urljoin(page_url, cleaned_pdf)
-            if full_pdf not in citation_pdf_urls:
-                citation_pdf_urls.append(full_pdf)
+    for meta_key in ("citation_pdf_url", "bepress_citation_pdf_url", "pdf_url"):
+        for raw_pdf in mm.get(meta_key, []):
+            cleaned_pdf = sanitize_text(raw_pdf)
+            if cleaned_pdf:
+                full_pdf = urllib.parse.urljoin(page_url, cleaned_pdf)
+                if full_pdf not in citation_pdf_urls:
+                    citation_pdf_urls.append(full_pdf)
 
     for block in parser.jsonld_blocks:
         try:
@@ -1688,6 +1856,7 @@ def extract_academic_metadata(html_text: str, page_url: str) -> dict[str, object
         "pdf_links": list(parser.pdf_links),
         "has_password_input": parser.has_password_input,
         "iframe_srcs": list(parser.iframe_srcs),
+        "form_actions": list(parser.form_actions),
     }
 
 
@@ -1734,11 +1903,181 @@ def classify_browser_barrier(
         idp_host = urllib.parse.urlsplit(final_url).hostname or "idp"
         return "session_expired", f"機関 SSO / IdP ログイン画面に留まっている（{idp_host}）"
 
+    # 出版社自身のログイン画面です。パスワード欄があり、送信先や題名がログインを示す場合だけを
+    # ログイン画面とみなします（本文ページのヘッダーにあるログインモーダル単独では判定しません）。
+    if meta.get("has_password_input"):
+        form_actions_low = " ".join(str(x).lower() for x in (meta.get("form_actions") or []))  # type: ignore[union-attr]
+        page_title_low = str(meta.get("page_title") or "").lower()
+        title_is_login = any(
+            tok in page_title_low for tok in ("sign in", "log in", "login", "ログイン")
+        )
+        form_is_login = any(
+            tok in form_actions_low for tok in ("login", "signin", "sign-in", "auth")
+        )
+        if title_is_login or (
+            form_is_login and (not meta.get("doi") or len(html_text) < fetch.MIN_TEXT_CHARS * 2)
+        ):
+            return "session_expired", "出版社ログイン画面に留まっている（パスワード欄とログイン送信先を検出）"
+
+    hit_login = next((m for m in _LOGIN_REQUIRED_MARKERS if m in head_low), None)
+    if hit_login:
+        # PDF 導線がある着地ページでは、隠れた案内文の可能性を残して PDF 試行自体は止めません。
+        # パスワード欄がある、ページが短い、PDF 導線が無い場合はログイン切れとして即時停止します。
+        has_pdf_lead = bool(meta.get("citation_pdf_urls") or meta.get("pdf_links") or meta.get("pdfft_links"))
+        if meta.get("has_password_input") or not has_pdf_lead or len(html_text) < fetch.MIN_TEXT_CHARS * 2:
+            return "session_expired", f"ログインしなければ本文を読めない画面を検出した（{hit_login}）"
+        return "not_entitled", f"ログイン案内を含む画面を検出した（{hit_login}）"
+
+    hit_denied = next((m for m in _ACCESS_DENIED_MARKERS if m in head_low), None)
+    if hit_denied:
+        return "not_entitled", f"アクセス拒否・購読必須の画面を検出した（{hit_denied}）"
+
     hit_buy = next((m for m in _PURCHASE_MARKERS if m in head_low), None)
     if hit_buy:
         return "not_entitled", f"未購読・購入案内画面を検出した（{hit_buy}）"
 
     return None, ""
+
+
+# 本文セクションの見出しとして数える語です。抄録だけのページと本文ページを分ける最低限の手がかりです。
+_FULLTEXT_HEADING_MARKERS = (
+    "introduction",
+    "background",
+    "methods",
+    "materials and methods",
+    "methodology",
+    "results",
+    "discussion",
+    "conclusion",
+    "conclusions",
+    "references",
+    "acknowledg",
+    "序論",
+    "はじめに",
+    "方法",
+    "結果",
+    "考察",
+    "結論",
+    "おわりに",
+    "参考文献",
+    "謝辞",
+)
+
+
+class _FulltextProbeHTMLParser(HTMLParser):
+    """本文らしい構造（見出し・段落・表示文字数）だけを数える軽量パーサーです。"""
+
+    _SKIP_TAGS = frozenset({"script", "style", "noscript", "template", "svg", "nav", "header", "footer", "form", "aside"})
+    _HEADING_TAGS = frozenset({"h1", "h2", "h3", "h4"})
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.headings: list[str] = []
+        self.paragraph_count = 0
+        self.paragraph_chars = 0
+        self.visible_chars = 0
+        self._skip_depth = 0
+        self._heading_parts: list[str] | None = None
+        self._paragraph_parts: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t in self._SKIP_TAGS:
+            self._skip_depth += 1
+            return
+        if self._skip_depth:
+            return
+        if t in self._HEADING_TAGS:
+            self._heading_parts = []
+        elif t == "p":
+            self._paragraph_parts = []
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in self._SKIP_TAGS:
+            self._skip_depth = max(0, self._skip_depth - 1)
+            return
+        if self._skip_depth:
+            return
+        if t in self._HEADING_TAGS and self._heading_parts is not None:
+            text = " ".join("".join(self._heading_parts).split()).strip()
+            if text:
+                self.headings.append(text)
+            self._heading_parts = None
+        elif t == "p" and self._paragraph_parts is not None:
+            text = " ".join("".join(self._paragraph_parts).split()).strip()
+            if len(text) >= 40:
+                self.paragraph_count += 1
+                self.paragraph_chars += len(text)
+            self._paragraph_parts = None
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth:
+            return
+        text = " ".join(data.split())
+        if not text:
+            return
+        self.visible_chars += len(text)
+        if self._heading_parts is not None:
+            self._heading_parts.append(data)
+        if self._paragraph_parts is not None:
+            self._paragraph_parts.append(data)
+
+
+def assess_html_fulltext(
+    html_text: str,
+    meta: dict[str, object] | None = None,
+) -> tuple[bool, str, dict[str, object]]:
+    """着地 HTML が抄録のみではなく本文を含むかを保守的に判定します。
+
+    戻り値は (本文とみなすか, 理由, 統計) です。本文とみなすには、表示文字数・段落量が
+    抄録の規模を明確に超え、本文セクション見出しが複数あることを求めます。
+    疑わしい場合は False（取得失敗）に倒し、抄録を本文として保存しません。
+    """
+    parser = _FulltextProbeHTMLParser()
+    try:
+        parser.feed(html_text or "")
+        parser.close()
+    except (ValueError, AssertionError, RecursionError):
+        pass
+    headings_low = [h.lower() for h in parser.headings]
+    section_hits = sorted({
+        marker
+        for marker in _FULLTEXT_HEADING_MARKERS
+        if any(marker in heading for heading in headings_low)
+    })
+    abstract_len = len(str((meta or {}).get("abstract") or ""))
+    stats: dict[str, object] = {
+        "visible_chars": parser.visible_chars,
+        "paragraph_count": parser.paragraph_count,
+        "paragraph_chars": parser.paragraph_chars,
+        "section_hits": section_hits,
+        "abstract_chars": abstract_len,
+    }
+    # 和文中心の本文は同じ内容でも文字数が少なくなるため、下限を下げます。
+    mostly_cjk = fetch.mostly_cjk(html_text[:20000]) if html_text else False
+    min_visible = 3000 if mostly_cjk else 6000
+    min_paragraph_chars = 2000 if mostly_cjk else 4000
+    if parser.visible_chars < min_visible:
+        return False, f"表示文字数が本文の下限に届かない（{parser.visible_chars}文字）", stats
+    if parser.paragraph_count < 6 or parser.paragraph_chars < min_paragraph_chars:
+        return (
+            False,
+            f"本文段落が不足している（段落{parser.paragraph_count}件・{parser.paragraph_chars}文字）",
+            stats,
+        )
+    if len(section_hits) < 2:
+        return False, "本文セクション見出しが2つ以上確認できない（抄録のみの可能性）", stats
+    core_hits = [
+        marker for marker in section_hits
+        if marker in ("methods", "materials and methods", "methodology", "results",
+                      "discussion", "conclusion", "conclusions", "方法", "結果", "考察", "結論")
+    ]
+    if not core_hits:
+        return False, "方法・結果・考察・結論のいずれの見出しも確認できない（抄録のみの可能性）", stats
+    if abstract_len and parser.paragraph_chars < abstract_len * 2:
+        return False, "段落量が抄録の規模を超えていない（抄録のみの可能性）", stats
+    return True, f"本文セクション（{'・'.join(section_hits[:4])}）と段落量を確認した", stats
 
 
 def _allowed_pdf_candidate_host(pdf_url: str, page_url: str, doi: str | None) -> bool:
@@ -1796,6 +2135,8 @@ def classify_candidate_pdf_urls(
     norm_doi = fetch.normalize_doi(doi or "")
     quoted_doi = urllib.parse.quote(norm_doi, safe="/") if norm_doi else ""
 
+    # 出版社正規 PDF パスの一般形です。manual-only 系統は呼び出し側で先に拒否されるため、
+    # ここに経路を足しても分類強制は弱まりません。
     if host == "link.springer.com" and quoted_doi:
         add(f"{scheme}://{host}/content/pdf/{quoted_doi}.pdf", "publisher_rule")
     elif host in ("www.nature.com", "nature.com"):
@@ -1804,10 +2145,28 @@ def classify_candidate_pdf_urls(
             add(f"{scheme}://{host}{m.group(1)}.pdf", "publisher_rule")
     elif host == "onlinelibrary.wiley.com" and quoted_doi:
         add(f"{scheme}://{host}/doi/pdfdirect/{quoted_doi}?download=true", "publisher_rule")
+        add(f"{scheme}://{host}/doi/pdf/{quoted_doi}", "publisher_rule")
+    elif host == "dl.acm.org" and quoted_doi:
+        add(f"{scheme}://{host}/doi/pdf/{quoted_doi}", "publisher_rule")
+    elif host == "ieeexplore.ieee.org":
+        # 着地 URL の /document/<番号> から stamp 経路を組み立てます。番号が読めない場合は作りません。
+        m_doc = re.match(r"^/document/([0-9]+)/?$", parts.path)
+        if m_doc:
+            add(f"{scheme}://{host}/stamp/stamp.jsp?tp=&arnumber={m_doc.group(1)}", "publisher_rule")
+    elif host == "journals.sagepub.com" and quoted_doi:
+        add(f"{scheme}://{host}/doi/pdf/{quoted_doi}", "publisher_rule")
+    elif host in ("www.jstor.org", "jstor.org"):
+        m_stable = re.match(r"^/stable/([0-9]+)/?$", parts.path)
+        if m_stable:
+            add(f"{scheme}://{host}/stable/pdf/{m_stable.group(1)}.pdf", "publisher_rule")
     elif host in ("www.sciencedirect.com", "sciencedirect.com"):
         for u in meta.get("pdfft_links") or []:  # type: ignore[union-attr]
             if isinstance(u, str):
                 add(u, "pdfft_link")
+
+    # 着地 URL 自体が PDF 経路の形をしている場合は、それ自体も候補に含めます。
+    if pdf_url_kind(page_url) is not None:
+        add(page_url, "publisher_rule")
 
     for u in meta.get("pdfft_links") or []:  # type: ignore[union-attr]
         if isinstance(u, str):
@@ -1968,10 +2327,12 @@ class PlaywrightBrowserDriver(BrowserSessionDriver):
         self,
         *,
         sync_playwright_factory: Callable[[], object] | None = None,
+        institution_profile: dict[str, object] | None = None,
         resolver: Callable[[str], list[str]] | None = None,
         channel: str | None = None,
     ) -> None:
         self._factory = sync_playwright_factory
+        self._institution_profile = institution_profile
         self._resolver = resolver
         self._explicit_channel = channel
         self._pw_cm: object | None = None
@@ -1988,6 +2349,7 @@ class PlaywrightBrowserDriver(BrowserSessionDriver):
             url,
             resource_type=rtype,
             is_navigation=is_nav,
+            institution_profile=self._institution_profile,
             resolver=self._resolver,
             host_cache=None,
         )
@@ -2008,6 +2370,7 @@ class PlaywrightBrowserDriver(BrowserSessionDriver):
                 resp_url,
                 resource_type=rtype,
                 is_navigation=is_nav,
+                institution_profile=self._institution_profile,
                 resolver=self._resolver,
                 host_cache=None,
             )
@@ -2026,6 +2389,7 @@ class PlaywrightBrowserDriver(BrowserSessionDriver):
                     next_url,
                     resource_type=rtype,
                     is_navigation=is_nav,
+                    institution_profile=self._institution_profile,
                     resolver=self._resolver,
                     host_cache=None,
                 )
@@ -2122,6 +2486,7 @@ class PlaywrightBrowserDriver(BrowserSessionDriver):
             url,
             resource_type="document",
             is_navigation=True,
+            institution_profile=self._institution_profile,
             resolver=self._resolver,
             host_cache=None,
         )
@@ -2138,6 +2503,7 @@ class PlaywrightBrowserDriver(BrowserSessionDriver):
                 final_url,
                 resource_type="document",
                 is_navigation=True,
+                institution_profile=self._institution_profile,
                 resolver=self._resolver,
                 host_cache=None,
             )
@@ -2146,15 +2512,26 @@ class PlaywrightBrowserDriver(BrowserSessionDriver):
             status_code = int(resp.status) if resp is not None and hasattr(resp, "status") else 200
             headers = resp.headers if resp is not None and hasattr(resp, "headers") else {}
             ctype = str(headers.get("content-type", "text/html")) if isinstance(headers, dict) else "text/html"
-            if "application/pdf" in ctype.lower() and resp is not None and hasattr(resp, "body"):
+            # Content-Type の名乗りだけでは決めず、PDF らしい応答はバイト列のマジックバイトで確かめます。
+            # octet-stream で PDF を返す出版社や、.pdf URL で HTML エラーを返す場合の両方に対応します。
+            if looks_like_pdf_response(ctype, final_url) and resp is not None and hasattr(resp, "body"):
                 raw = resp.body()
-                if isinstance(raw, bytes) and raw[:5] == b"%PDF-":
+                if is_pdf_payload(raw if isinstance(raw, bytes) else b""):
                     return BrowserPageResult(
                         final_url=final_url,
                         status_code=status_code,
                         html="",
                         content_type=ctype,
-                        direct_pdf_bytes=raw,
+                        direct_pdf_bytes=bytes(raw),
+                    )
+                if isinstance(raw, bytes) and raw.strip():
+                    # PDF の名乗りで HTML（ログイン・購入案内等）が返った場合は、その本文を
+                    # 障壁判定に回せるよう HTML として返します。PDF として保存はしません。
+                    return BrowserPageResult(
+                        final_url=final_url,
+                        status_code=status_code,
+                        html=fetch.decode_text(raw[:262144], ctype),
+                        content_type=ctype,
                     )
             content = str(page.content() or "")
             return BrowserPageResult(
@@ -2181,6 +2558,7 @@ class PlaywrightBrowserDriver(BrowserSessionDriver):
                 cur_url,
                 resource_type="fetch",
                 is_navigation=False,
+                institution_profile=self._institution_profile,
                 resolver=self._resolver,
                 host_cache=None,
             )
@@ -2199,6 +2577,7 @@ class PlaywrightBrowserDriver(BrowserSessionDriver):
                     resp_url,
                     resource_type="fetch",
                     is_navigation=False,
+                    institution_profile=self._institution_profile,
                     resolver=self._resolver,
                     host_cache=None,
                 )
@@ -2217,6 +2596,7 @@ class PlaywrightBrowserDriver(BrowserSessionDriver):
                     next_url,
                     resource_type="fetch",
                     is_navigation=False,
+                    institution_profile=self._institution_profile,
                     resolver=self._resolver,
                     host_cache=None,
                 )
@@ -2236,6 +2616,7 @@ class PlaywrightBrowserDriver(BrowserSessionDriver):
                 final_url,
                 resource_type="fetch",
                 is_navigation=False,
+                institution_profile=self._institution_profile,
                 resolver=self._resolver,
                 host_cache=None,
             )
@@ -2258,6 +2639,7 @@ def access_login(
     profile: str = "default",
     profile_dir: Path | str | None = None,
     browser_driver: BrowserSessionDriver | None = None,
+    institution_profile: dict[str, object] | None = None,
     resolver: Callable[[str], list[str]] | None = None,
 ) -> dict[str, object]:
     """専用永続プロファイル（0700）を用意して可視ブラウザを起動し、ユーザー自身の SSO ログイン完了を待つ。"""
@@ -2292,7 +2674,11 @@ _LOG_EPHEMERAL_CDN_SUFFIXES = (
 )
 
 
-def sanitize_resolved_url_for_log(url: str | None) -> str | None:
+def sanitize_resolved_url_for_log(
+    url: str | None,
+    *,
+    institution_profile: dict[str, object] | None = None,
+) -> str | None:
     """fetch-log.jsonl 等の resolved_url 用にクエリ・フラグメント・プロキシ/IdP/一時 CDN ホストを除去する。"""
     if not isinstance(url, str) or not url.strip():
         return None
@@ -2311,7 +2697,7 @@ def sanitize_resolved_url_for_log(url: str | None) -> str | None:
         ascii_h = _core.ascii_host(parts.hostname).lower().rstrip(".")
     except ValueError:
         return None
-    if _core.is_proxy_host(ascii_h) or _is_idp_or_sso_url(raw, "", False):
+    if _core.is_proxy_host(ascii_h, institution_profile=institution_profile) or _is_idp_or_sso_url(raw, "", False):
         return None
     if any(ascii_h == suf or ascii_h.endswith("." + suf) for suf in _LOG_EPHEMERAL_CDN_SUFFIXES):
         return None
@@ -2319,22 +2705,102 @@ def sanitize_resolved_url_for_log(url: str | None) -> str | None:
     return urllib.parse.urlunsplit((scheme, netloc, parts.path, "", ""))
 
 
-def _safe_canonical_origin(doi: str | None, url: str) -> str:
-    """DOI 無しかつプロキシ URL の場合は公開由来 URL にプロキシを出さず「不明」へ畳む。"""
+def _safe_canonical_origin(
+    doi: str | None,
+    url: str,
+    *,
+    institution_profile: dict[str, object] | None = None,
+) -> str:
+    """DOI 無しかつプロキシ・機関固有 URL の場合は公開由来 URL にプロキシを出さず「不明」へ畳む。"""
     norm_doi = fetch.normalize_doi(doi or "") or None
     if norm_doi:
         return f"https://doi.org/{norm_doi}"
-    if url == _core.UNKNOWN_ORIGIN or _core.is_proxy_host(url):
+    if url == _core.UNKNOWN_ORIGIN or _core.is_proxy_host(url, institution_profile=institution_profile):
         return _core.UNKNOWN_ORIGIN
-    return _core.redact_logged_url(url)
+    return _core.redact_logged_url(url, institution_profile=institution_profile)
 
 
 def _extract_pdf_text_from_bytes(pdf_bytes: bytes) -> str:
     """メモリ上の PDF バイト列を一時ファイル経由で fetch.pdf_to_text() へ通して本文文字列を返す。"""
-    with tempfile.TemporaryDirectory(prefix="deepsearch-pdf-chk-") as tmp:
-        pdf_path = Path(tmp) / "candidate.pdf"
-        pdf_path.write_bytes(pdf_bytes)
-        return fetch.pdf_to_text(pdf_path)
+    try:
+        with tempfile.TemporaryDirectory(prefix="deepsearch-pdf-chk-") as tmp:
+            pdf_path = Path(tmp) / "candidate.pdf"
+            pdf_path.write_bytes(pdf_bytes)
+            return fetch.pdf_to_text(pdf_path)
+    except Exception:  # noqa: BLE001 - 外部抽出器失敗時は空文字として上位で失敗判定へ倒す
+        return ""
+
+
+_DOI_TEXT_CANDIDATE_RE = re.compile(r"(?<![0-9])(10\.\d{4,9}/[^\s\"'<>?#]+)", re.IGNORECASE)
+
+
+def _has_doi_boundary_match(
+    text: str,
+    expected_doi: str,
+    *,
+    allow_whitespace: bool = False,
+) -> bool:
+    """本文や URL 中に expected_doi が DOI 境界一致で含まれるか検査する。"""
+    norm_doi = fetch.normalize_doi(expected_doi)
+    if not norm_doi or not text:
+        return False
+    joiner = r"\s*" if allow_whitespace else ""
+    body = joiner.join(re.escape(ch) for ch in norm_doi)
+    # 文末句読点・括弧・セミコロン・URL末尾/・終端拡張子(.pdf/.html/.htm/.xml)は通し、
+    # サフィックス延長（abc.10, abc.1-s1, abc.1.2, /s1.pdf, .pdf/s1, .pdf-suppl）のみ拒否する。
+    pattern = re.compile(
+        r"(?<![0-9])"
+        + body
+        + r"(?!(?:[0-9a-z]|(?!\.(?:pdf|html?|xml)(?![0-9a-z._/-]))[._/-][0-9a-z]))",
+        re.IGNORECASE,
+    )
+    return pattern.search(text) is not None
+
+
+def _extract_dois_from_text(text: str) -> list[str]:
+    """テキスト・URL 中に含まれる正規化 DOI の重複なしリストを返す。"""
+    if not text:
+        return []
+    found: list[str] = []
+    seen: set[str] = set()
+    for match in _DOI_TEXT_CANDIDATE_RE.finditer(text):
+        raw = match.group(1).rstrip(".,;)]/")
+        raw = re.sub(r"\.(?:pdf|html?|xml)$", "", raw, flags=re.IGNORECASE).rstrip(".,;)]/")
+        norm = fetch.normalize_doi(raw)
+        if norm and norm not in seen:
+            seen.add(norm)
+            found.append(norm)
+    return found
+
+
+def _retain_pdf_binary(real_topic: Path, name: str, payload: bytes) -> bool:
+    """抽出に失敗した PDF 本体を inbox/<name>.unverified.pdf に残します。既存ファイルは上書きしません。
+
+    未検証 PDF を sources/ に置くと count_sources() や台帳が保存済みと誤認するため inbox/ へ分離します。
+    """
+    inbox_dir = real_topic / INBOX_DIR_NAME
+    if inbox_dir.is_symlink():
+        return False
+    try:
+        inbox_dir.mkdir(exist_ok=True)
+        real_inbox = Path(os.path.realpath(inbox_dir))
+    except OSError:
+        return False
+    if real_inbox.parent != real_topic:
+        return False
+    dest = real_inbox / f"{name}.unverified.pdf"
+    if dest.is_symlink():
+        return False
+    if dest.exists():
+        try:
+            return dest.is_file() and dest.read_bytes() == payload
+        except OSError:
+            return False
+    try:
+        _core.atomic_write_bytes(dest, payload)
+    except OSError:
+        return False
+    return dest.is_file() and not dest.is_symlink()
 
 
 def _save_verified_bytes(
@@ -2348,13 +2814,21 @@ def _save_verified_bytes(
     resolved_url: str,
     origin: str | None,
     published: str | None,
+    payload_is_html: bool = False,
+    institution_profile: dict[str, object] | None = None,
+    require_doi: str | None = None,
 ) -> tuple[bool, str]:
-    """<sources_dir>/.deepsearch-access-<tmp>/ 経由で fetch.verify_and_save + fetch.record_fetch へ合流する（仕様 1・4.3）。"""
+    """<sources_dir>/.deepsearch-access-<tmp>/ 経由で fetch.verify_and_save + fetch.record_fetch へ合流する（仕様 1・4.3）。
+
+    PDF は保存前にマジックバイトを検証します。本文抽出に失敗した場合は取得失敗として記録しつつ、
+    PDF 本体だけを inbox/<name>.unverified.pdf に残します（壁・プレビューと判定されたものは残しません）。
+    payload_is_html の場合は、着地 HTML を fetch.html_to_md() で本文 Markdown に変換してから検証します。
+    """
     if not fetch.valid_source_name(name):
         return False, "原文の名前は単一のファイル名にする"
     if len(payload) > fetch.MAX_BYTES:
         return False, f"ファイルが {fetch.MAX_BYTES:,} バイトを超える"
-    if is_pdf and payload[:5] != b"%PDF-":
+    if is_pdf and not is_pdf_payload(payload):
         return False, "応答が PDF ではない（先頭バイトが %PDF- と不一致）"
 
     sources_dir = real_topic / SOURCES_DIR_NAME
@@ -2370,11 +2844,24 @@ def _save_verified_bytes(
         with contextlib.suppress(ValueError):
             checked_published = fetch.check_published(published)
 
-    redacted_target = _core.UNKNOWN_ORIGIN if target_url == _core.UNKNOWN_ORIGIN or _core.is_proxy_host(target_url) else _core.redact_logged_url(target_url)
-    sanitized_resolved = sanitize_resolved_url_for_log(resolved_url)
+    redacted_target = (
+        _core.UNKNOWN_ORIGIN
+        if target_url == _core.UNKNOWN_ORIGIN
+        or _core.is_proxy_host(target_url, institution_profile=institution_profile)
+        else _core.redact_logged_url(target_url, institution_profile=institution_profile)
+    )
+    sanitized_resolved = sanitize_resolved_url_for_log(
+        resolved_url, institution_profile=institution_profile
+    )
+    safe_html_base = sanitized_resolved or (
+        redacted_target if redacted_target != _core.UNKNOWN_ORIGIN else ""
+    )
     buf = io.StringIO()
     meta: dict[str, object] = {}
     ocr_note = ""
+    extraction_error = ""
+    prob_kind: str | None = None
+    doi_mismatch_msg = ""
 
     with tempfile.TemporaryDirectory(prefix=".deepsearch-access-", dir=sources_dir) as tmp, \
             contextlib.redirect_stdout(buf):
@@ -2383,12 +2870,45 @@ def _save_verified_bytes(
             saved = work / f"{name}.pdf"
             saved.write_bytes(payload)
             meta["pdf_state"] = "binary_saved"
-            text = fetch.pdf_to_text(saved)
             kept = saved.with_suffix(".txt")
-            if len(text.strip()) < 200:
-                text, ocr_note = fetch.ocr_if_longer(saved, text)
+            try:
+                text = fetch.pdf_to_text(saved)
+                if len(text.strip()) < 200:
+                    text, ocr_note = fetch.ocr_if_longer(saved, text)
+            except Exception as exc:  # noqa: BLE001
+                # 抽出器の例外で取得全体を落とさず、抽出失敗として記録して PDF 本体を残します。
+                text = ""
+                extraction_error = f"PDF 本文抽出に失敗した（{type(exc).__name__}）"
+            if (
+                require_doi
+                and text.strip()
+                and not _has_doi_boundary_match(text, require_doi, allow_whitespace=True)
+            ):
+                doi_mismatch_msg = (
+                    f"pdf_doi_mismatch: 汎用 pdf_links の PDF 本文に要求 DOI（{require_doi}）が含まれない"
+                )
+                rc = 1
+            else:
+                prob_kind, _prob_reason = fetch.content_problem(text, is_pdf=True)
+                rc = fetch.verify_and_save(
+                    name, text, saved, kept, sources_dir, ocr_note, meta=meta
+                )
+        elif payload_is_html:
+            kept = saved = work / f"{name}.md"
+            html_text = payload.decode("utf-8", errors="replace")
+            try:
+                text = fetch.html_to_md(
+                    safe_html_base, kept, payload, "text/html; charset=utf-8"
+                )
+            except Exception as exc:  # noqa: BLE001
+                text = ""
+                extraction_error = f"HTML 本文変換に失敗した（{type(exc).__name__}）"
+                kept.write_text(text, encoding="utf-8", newline=fetch.SOURCE_NEWLINE)
+            html_images = None
+            with contextlib.suppress(Exception):
+                html_images = fetch.inspect_html_images(html_text, safe_html_base)
             rc = fetch.verify_and_save(
-                name, text, saved, kept, sources_dir, ocr_note, meta=meta
+                name, text, saved, kept, sources_dir, meta=meta, html_images=html_images
             )
         else:
             text = payload.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
@@ -2396,7 +2916,35 @@ def _save_verified_bytes(
             kept.write_text(text, encoding="utf-8", newline=fetch.SOURCE_NEWLINE)
             rc = fetch.verify_and_save(name, text, saved, kept, sources_dir, meta=meta)
 
+    if doi_mismatch_msg:
+        return False, doi_mismatch_msg
+
     printed = buf.getvalue()
+    retained_pdf = False
+    if rc != 0 and is_pdf and prob_kind in ("short", "garbled"):
+        # 抽出失敗（短すぎる・文字化け）では PDF 本体を inbox/ に残します。壁判定のものは残しません。
+        retained_pdf = _retain_pdf_binary(real_topic, name, payload)
+    if rc != 0 and (extraction_error or retained_pdf):
+        notes = [n for n in (extraction_error, f"PDF本体は inbox/{name}.unverified.pdf に保持" if retained_pdf else "") if n]
+        lines = printed.splitlines()
+        for idx in range(len(lines) - 1, -1, -1):
+            if lines[idx].startswith("FAIL\t"):
+                lines[idx] = lines[idx] + "。" + "。".join(notes)
+                break
+        else:
+            lines.append(f"FAIL\t{name}\t" + "。".join(notes))
+        printed = "\n".join(lines) + "\n"
+    safe_image_urls: list[str] | None = None
+    if isinstance(meta.get("image_urls"), list):
+        cleaned_imgs = [
+            s
+            for u in meta["image_urls"]  # type: ignore[union-attr]
+            if isinstance(u, str)
+            for s in [sanitize_resolved_url_for_log(u, institution_profile=institution_profile)]
+            if s
+        ]
+        if cleaned_imgs:
+            safe_image_urls = cleaned_imgs
     fetch.record_fetch(
         sources_dir,
         name,
@@ -2409,13 +2957,13 @@ def _save_verified_bytes(
         pdf_state=str(meta["pdf_state"]) if meta.get("pdf_state") else None,
         fail_kind=str(meta["fail_kind"]) if meta.get("fail_kind") else None,
         handoff=str(meta["handoff"]) if meta.get("handoff") else None,
-        image_urls=list(meta["image_urls"]) if isinstance(meta.get("image_urls"), list) else None,  # type: ignore[arg-type]
+        image_urls=safe_image_urls,
     )
     if rc == 0:
         return True, ""
     fail_lines = [ln for ln in printed.splitlines() if ln.startswith("FAIL\t")]
     reason = fail_lines[-1].split("\t", 2)[2] if fail_lines and len(fail_lines[-1].split("\t", 2)) >= 3 else "検証不合格"
-    return False, redact_secrets(reason)
+    return False, redact_secrets(reason, institution_profile=institution_profile)
 
 
 def _read_jsonl_safe(real_topic: Path, filename: str) -> list[dict[str, object]]:
@@ -2440,14 +2988,15 @@ def _read_jsonl_safe(real_topic: Path, filename: str) -> list[dict[str, object]]
     return rows
 
 
-def _already_saved_sets(real_topic: Path) -> tuple[set[str], set[str]]:
-    """fetch-log.jsonl と sources/ の実ファイル存在から保存済み (names, url_keys) を返す。"""
+def _already_saved_sets(real_topic: Path) -> tuple[set[str], set[str], dict[str, set[str]]]:
+    """fetch-log.jsonl と sources/ の実ファイル存在から保存済み (names, url_keys, name_to_dois) を返す。"""
     sources_dir = real_topic / SOURCES_DIR_NAME
     if sources_dir.is_symlink() or not sources_dir.is_dir():
-        return set(), set()
+        return set(), set(), {}
     real_sources = Path(os.path.realpath(sources_dir))
     saved_names: set[str] = set()
     saved_ukeys: set[str] = set()
+    saved_name_dois: dict[str, set[str]] = {}
     for entry in _read_jsonl_safe(real_topic, FETCH_LOG_FILE):
         if entry.get("status") != "OK":
             continue
@@ -2462,15 +3011,21 @@ def _already_saved_sets(real_topic: Path) -> tuple[set[str], set[str]]:
         if not stat.S_ISREG(st.st_mode) or Path(os.path.realpath(fpath)).parent != real_sources:
             continue
         nm = entry.get("name")
-        if isinstance(nm, str) and nm:
-            saved_names.add(nm)
+        row_dois: set[str] = set()
         for key_field in ("url", "origin"):
             u = entry.get(key_field)
             if isinstance(u, str) and u and u != _core.UNKNOWN_ORIGIN:
                 uk = _core.normalize_url_key(u)
                 if uk:
                     saved_ukeys.add(uk)
-    return saved_names, saved_ukeys
+                d_ex = fetch.extract_doi(u)
+                if d_ex:
+                    row_dois.add(d_ex)
+        if isinstance(nm, str) and nm:
+            saved_names.add(nm)
+            if row_dois:
+                saved_name_dois.setdefault(nm, set()).update(row_dois)
+    return saved_names, saved_ukeys, saved_name_dois
 
 
 def merge_browser_metadata_into_candidates(
@@ -2481,23 +3036,40 @@ def merge_browser_metadata_into_candidates(
     expected_name: str,
     meta: dict[str, object],
     now: str,
+    institution_profile: dict[str, object] | None = None,
 ) -> None:
     """着地ページから抽出した正式誌名・巻号・公開日・著者・抄録を candidates.jsonl へ冪等にマージする（仕様 4.3）。"""
     cand_path = real_topic / CANDIDATES_FILE
     lock_path = real_topic / f".{CANDIDATES_FILE}.lock"
     norm_doi = fetch.normalize_doi(doi or str(meta.get("doi") or "")) or None
-    canonical_url = _safe_canonical_origin(norm_doi, target_url)
+    canonical_url = _safe_canonical_origin(
+        norm_doi, target_url, institution_profile=institution_profile
+    )
     target_ukey = "" if canonical_url == _core.UNKNOWN_ORIGIN else _core.normalize_url_key(canonical_url)
-    target_wkey = _core.doi_key(norm_doi) if norm_doi else (target_ukey or f"url:{expected_name}")
+    target_wkey = _core.sanitize_work_key(
+        _core.doi_key(norm_doi) if norm_doi else (target_ukey or f"url:{expected_name}"),
+        norm_doi,
+        institution_profile=institution_profile,
+    )
 
     with _core.topic_lock(lock_path):
         if cand_path.is_symlink():
             raise ValueError(f"{CANDIDATES_FILE} が symlink のため更新しない")
         rows = _read_jsonl_safe(real_topic, CANDIDATES_FILE)
         matched_idx: int | None = None
+        existing_cand_names: set[str] = {
+            str(r.get("expected_source_name") or "").strip()
+            for r in rows
+            if str(r.get("expected_source_name") or "").strip()
+        }
         for idx, row in enumerate(rows):
-            row_doi = fetch.normalize_doi(str(row.get("doi") or ""))
+            row_doi = fetch.normalize_doi(str(row.get("doi") or "")) or None
             row_ukey = _core.normalize_url_key(str(row.get("primary_url") or ""))
+            if norm_doi and row_doi:
+                if row_doi == norm_doi:
+                    matched_idx = idx
+                    break
+                continue
             if (
                 row.get("work_key") == target_wkey
                 or (norm_doi and row_doi == norm_doi)
@@ -2507,30 +3079,56 @@ def merge_browser_metadata_into_candidates(
                 matched_idx = idx
                 break
 
+        def _clean_meta_text(val: object) -> str:
+            return redact_secrets(val, institution_profile=institution_profile)
+
+        def _clean_authors(raw_authors: object) -> list[dict[str, str]]:
+            if not isinstance(raw_authors, list):
+                return []
+            cleaned_list: list[dict[str, str]] = []
+            for au in raw_authors:
+                if not isinstance(au, dict):
+                    continue
+                fam = _clean_meta_text(au.get("family"))
+                giv = _clean_meta_text(au.get("given"))
+                if fam or giv:
+                    cleaned_list.append({"family": fam, "given": giv})
+            return cleaned_list
+
         if matched_idx is None:
+            alloc_cand_name = expected_name
+            if alloc_cand_name in existing_cand_names:
+                digest6 = hashlib.sha256(target_wkey.encode("utf-8")).hexdigest()[:6]
+                base_n = (alloc_cand_name[:72].strip("-") or "item")
+                cand_n = f"{base_n}-{digest6}"
+                seq = 2
+                while cand_n in existing_cand_names or not fetch.valid_source_name(cand_n):
+                    cand_n = f"{base_n[:68].strip('-') or 'item'}-{digest6}-{seq}"
+                    seq += 1
+                alloc_cand_name = cand_n
             new_row: dict[str, object] = {
                 "schema_version": SCHEMA_VERSION,
                 "work_key": target_wkey,
                 "doi": norm_doi,
                 "external_ids": {"pmid": None, "pmcid": None, "arxiv": None, "openalex": None, "crid": None},
-                "title": meta.get("title") or expected_name,
-                "authors": list(meta.get("authors") or []),  # type: ignore[arg-type]
+                "title": _clean_meta_text(meta.get("title")) or alloc_cand_name,
+                "authors": _clean_authors(meta.get("authors")),
                 "year": meta.get("year"),
-                "published": meta.get("published"),
-                "venue": meta.get("venue"),
-                "volume": meta.get("volume"),
-                "issue": meta.get("issue"),
-                "pages": meta.get("pages"),
+                "published": _clean_meta_text(meta.get("published")) or None,
+                "venue": _clean_meta_text(meta.get("venue")) or None,
+                "volume": _clean_meta_text(meta.get("volume")) or None,
+                "issue": _clean_meta_text(meta.get("issue")) or None,
+                "pages": _clean_meta_text(meta.get("pages")) or None,
                 "publisher_hint": _core.publisher_hint(norm_doi, canonical_url),
                 "cited_by_count": 0,
                 "cited_by": {},
-                "abstract": meta.get("abstract") or "",
+                "abstract": _clean_meta_text(meta.get("abstract") or ""),
                 "is_oa": False,
                 "primary_url": canonical_url,
                 "oa_urls": [],
                 "tdm_links": [],
                 "found_in_dbs": ["publisher_landing"],
-                "expected_source_name": expected_name,
+                "expected_source_name": alloc_cand_name,
                 "first_seen_at": now,
                 "round": 1,
                 "query": "",
@@ -2538,29 +3136,61 @@ def merge_browser_metadata_into_candidates(
             rows.append(new_row)
         else:
             cur = dict(rows[matched_idx])
+            effective_doi = norm_doi or fetch.normalize_doi(str(cur.get("doi") or "")) or None
             if norm_doi and not cur.get("doi"):
                 cur["doi"] = norm_doi
-                cur["primary_url"] = f"https://doi.org/{norm_doi}"
+            cur["work_key"] = _core.sanitize_work_key(
+                cur.get("work_key") or target_wkey,
+                effective_doi,
+                institution_profile=institution_profile,
+            )
+            if isinstance(cur.get("query"), str):
+                cur["query"] = redact_secrets(
+                    cur["query"], institution_profile=institution_profile
+                )
+            cur["primary_url"] = _safe_canonical_origin(
+                effective_doi,
+                str(cur.get("primary_url") or target_url),
+                institution_profile=institution_profile,
+            )
+            if isinstance(cur.get("oa_urls"), list):
+                cur["oa_urls"] = [
+                    _core.redact_logged_url(str(u), institution_profile=institution_profile)
+                    for u in cur["oa_urls"]  # type: ignore[union-attr]
+                    if isinstance(u, str)
+                    and not _core.is_proxy_host(u, institution_profile=institution_profile)
+                ]
             for field in ("venue", "volume", "issue", "pages"):
-                inc = meta.get(field)
-                if isinstance(inc, str) and inc and not cur.get(field):
+                inc = _clean_meta_text(meta.get(field))
+                if inc and not cur.get(field):
                     cur[field] = inc
-            inc_title = meta.get("title")
-            if isinstance(inc_title, str) and len(inc_title) > len(str(cur.get("title") or "")):
-                cur["title"] = inc_title
-            inc_authors = meta.get("authors")
-            if isinstance(inc_authors, list) and len(inc_authors) > len(list(cur.get("authors") or [])):  # type: ignore[arg-type]
-                cur["authors"] = inc_authors
-            inc_pub = meta.get("published")
-            if isinstance(inc_pub, str) and inc_pub and len(inc_pub) > len(str(cur.get("published") or "")):
+                elif isinstance(cur.get(field), str) and cur.get(field):
+                    cur[field] = _clean_meta_text(cur[field])
+            inc_title = _clean_meta_text(meta.get("title"))
+            cur_title = _clean_meta_text(cur.get("title") or "")
+            cur["title"] = inc_title if len(inc_title) > len(cur_title) else cur_title
+            inc_authors = _clean_authors(meta.get("authors"))
+            cur_authors = _clean_authors(cur.get("authors"))
+            cur["authors"] = inc_authors if len(inc_authors) > len(cur_authors) else cur_authors
+            inc_pub = _clean_meta_text(meta.get("published"))
+            cur_pub = _clean_meta_text(cur.get("published") or "")
+            if inc_pub and len(inc_pub) > len(cur_pub):
                 cur["published"] = inc_pub
+            elif cur_pub:
+                cur["published"] = cur_pub
             if cur.get("year") is None and type(meta.get("year")) is int:
                 cur["year"] = meta["year"]
-            inc_abs = str(meta.get("abstract") or "")
-            if len(inc_abs) > len(str(cur.get("abstract") or "")):
-                cur["abstract"] = inc_abs
-            if not cur.get("publisher_hint"):
-                cur["publisher_hint"] = _core.publisher_hint(norm_doi, canonical_url)
+            inc_abs = _clean_meta_text(meta.get("abstract") or "")
+            cur_abs = _clean_meta_text(cur.get("abstract") or "")
+            cur["abstract"] = inc_abs if len(inc_abs) > len(cur_abs) else cur_abs
+            cur_hint = cur.get("publisher_hint")
+            if isinstance(cur_hint, str) and cur_hint and (
+                _core.is_proxy_host(cur_hint, institution_profile=institution_profile)
+                or _core.redact_private_hosts_in_text(cur_hint, institution_profile=institution_profile) != cur_hint
+            ):
+                cur["publisher_hint"] = _core.publisher_hint(effective_doi, canonical_url)
+            elif not cur_hint:
+                cur["publisher_hint"] = _core.publisher_hint(effective_doi, canonical_url)
             rows[matched_idx] = cur
 
         body = "".join(json.dumps(r, ensure_ascii=False, allow_nan=False) + "\n" for r in rows)
@@ -2580,12 +3210,16 @@ def _upsert_paywall_queue_entry(
     reason: str | None,
     via: str | None = None,
     now: str,
+    manual_only: bool = False,
+    institution_profile: dict[str, object] | None = None,
 ) -> None:
     """paywall-queue.json の状態を更新し、未取得・契約外時は inbox/<name>.meta.json 雛形も正規 URL で維持する。"""
     queue_path = real_topic / PAYWALL_QUEUE_FILE
     lock_path = real_topic / f".{PAYWALL_QUEUE_FILE}.lock"
     norm_doi = fetch.normalize_doi(doi or "") or None
-    safe_canon = _safe_canonical_origin(norm_doi, canonical_url)
+    safe_canon = _safe_canonical_origin(
+        norm_doi, canonical_url, institution_profile=institution_profile
+    )
     checked_canon = fetch.check_origin(safe_canon)
     canon_ukey = "" if checked_canon == _core.UNKNOWN_ORIGIN else _core.normalize_url_key(checked_canon)
     work_key = _core.doi_key(norm_doi) if norm_doi else (canon_ukey or f"url:{name}")
@@ -2594,26 +3228,6 @@ def _upsert_paywall_queue_entry(
     if published:
         with contextlib.suppress(ValueError):
             checked_pub = fetch.check_published(published)
-
-    if status != "saved":
-        inbox_dir = real_topic / INBOX_DIR_NAME
-        if inbox_dir.is_symlink():
-            raise ValueError("inbox が symlink のため書き込めない")
-        inbox_dir.mkdir(exist_ok=True)
-        if Path(os.path.realpath(inbox_dir)).parent != real_topic:
-            raise ValueError("inbox が topic_dir 外を指している")
-        sidecar_path = inbox_dir / f"{name}.meta.json"
-        if not sidecar_path.exists() and not sidecar_path.is_symlink():
-            _core.atomic_write_json(
-                sidecar_path,
-                {
-                    "name": name,
-                    "url": checked_canon,
-                    "origin": checked_canon,
-                    "published": checked_pub,
-                    "short_ok": False,
-                },
-            )
 
     with _core.topic_lock(lock_path):
         if queue_path.is_symlink():
@@ -2631,7 +3245,7 @@ def _upsert_paywall_queue_entry(
                 "generated_at": now,
                 "inbox_dir": INBOX_DIR_NAME,
                 "ingest_command": (
-                    f"python3 skills/deepsearch/scripts/ingest.py {real_topic}/sources "
+                    f"{_core.python_command()} skills/deepsearch/scripts/ingest.py {real_topic}/sources "
                     f"--inbox {real_topic}/inbox --move-processed"
                 ),
                 "items": [],
@@ -2639,45 +3253,131 @@ def _upsert_paywall_queue_entry(
 
         items_raw = payload.get("items")
         items: list[dict[str, object]] = [dict(x) for x in items_raw if isinstance(x, dict)] if isinstance(items_raw, list) else []
-        clean_reason = redact_secrets(reason) if reason else None
+        clean_reason = (
+            redact_secrets(reason, institution_profile=institution_profile)
+            if reason
+            else None
+        )
         matched = False
-        for item in items:
+        effective_name = name
+        saved_names_set, _, _ = _already_saved_sets(real_topic)
+        blocked_saved = saved_names_set if status != "saved" else set()
+        used_names: set[str] = {
+            str(it.get("expected_name") or "") for it in items if it.get("expected_name")
+        } | blocked_saved
+        for idx, item in enumerate(items):
             item_doi = fetch.normalize_doi(str(item.get("doi") or "")) or None
-            if (
-                item.get("expected_name") == name
-                or item.get("work_key") == work_key
-                or (norm_doi and item_doi == norm_doi)
-            ):
+            if norm_doi and item_doi:
+                is_match = item_doi == norm_doi
+            elif norm_doi and item_doi is None and str(item.get("work_key") or "").startswith("doi:"):
+                is_match = item.get("work_key") == _core.doi_key(norm_doi)
+            elif item_doi and norm_doi is None and work_key.startswith("doi:"):
+                is_match = work_key == _core.doi_key(item_doi)
+            else:
+                is_match = bool(
+                    item.get("expected_name") == name
+                    or item.get("work_key") == work_key
+                )
+            if is_match:
+                other_names = {
+                    str(it.get("expected_name") or "")
+                    for j, it in enumerate(items)
+                    if j != idx and it.get("expected_name")
+                } | blocked_saved
+                sync_name = name
+                if sync_name in other_names or not fetch.valid_source_name(sync_name):
+                    cur_en = str(item.get("expected_name") or "").strip()
+                    if cur_en and fetch.valid_source_name(cur_en) and cur_en not in other_names:
+                        sync_name = cur_en
+                    else:
+                        digest6 = hashlib.sha256(work_key.encode("utf-8")).hexdigest()[:6]
+                        base_n = sync_name[:72].strip("-") or "item"
+                        cand_n = f"{base_n}-{digest6}"
+                        seq = 2
+                        while cand_n in other_names or not fetch.valid_source_name(cand_n):
+                            cand_n = f"{base_n[:68].strip('-') or 'item'}-{digest6}-{seq}"
+                            seq += 1
+                        sync_name = cand_n
+                item["expected_name"] = sync_name
+                item["expected_files"] = [f"inbox/{sync_name}.pdf", f"inbox/{sync_name}.html"]
+                item["sidecar_meta"] = f"inbox/{sync_name}.meta.json"
+                effective_name = sync_name
                 item["status"] = status
                 if clean_reason:
                     item["last_fail_reason"] = clean_reason
                 if via:
                     item["saved_via"] = via
                 if venue and not item.get("venue"):
-                    item["venue"] = sanitize_text(venue)
+                    item["venue"] = redact_secrets(
+                        venue, institution_profile=institution_profile
+                    )
                 if title and not item.get("title"):
-                    item["title"] = sanitize_text(title)
+                    item["title"] = redact_secrets(
+                        title, institution_profile=institution_profile
+                    )
                 if checked_pub and not item.get("published"):
                     item["published"] = checked_pub
+                if manual_only:
+                    item["manual_only"] = True
+                    item["proxy_url"] = None
                 matched = True
                 break
 
         if not matched and status != "saved":
+            if effective_name in used_names:
+                digest6 = hashlib.sha256(work_key.encode("utf-8")).hexdigest()[:6]
+                base_n = effective_name[:72].strip("-") or "item"
+                cand_n = f"{base_n}-{digest6}"
+                seq = 2
+                while cand_n in used_names or not fetch.valid_source_name(cand_n):
+                    cand_n = f"{base_n[:68].strip('-') or 'item'}-{digest6}-{seq}"
+                    seq += 1
+                effective_name = cand_n
             items.append({
                 "work_key": work_key,
-                "expected_name": name,
-                "expected_files": [f"inbox/{name}.pdf", f"inbox/{name}.html"],
-                "sidecar_meta": f"inbox/{name}.meta.json",
-                "title": sanitize_text(title) or name,
-                "venue": sanitize_text(venue) or None,
+                "expected_name": effective_name,
+                "expected_files": [f"inbox/{effective_name}.pdf", f"inbox/{effective_name}.html"],
+                "sidecar_meta": f"inbox/{effective_name}.meta.json",
+                "title": redact_secrets(title, institution_profile=institution_profile) or effective_name,
+                "venue": redact_secrets(venue, institution_profile=institution_profile) or None,
                 "published": checked_pub or None,
                 "doi": norm_doi,
                 "canonical_url": checked_canon,
                 "publisher_hint": _core.publisher_hint(norm_doi, checked_canon),
                 "proxy_url": None,
+                "manual_only": manual_only,
                 "last_fail_reason": clean_reason,
                 "status": status,
             })
+
+        if status != "saved":
+            inbox_dir = real_topic / INBOX_DIR_NAME
+            if inbox_dir.is_symlink():
+                raise ValueError("inbox が symlink のため書き込めない")
+            inbox_dir.mkdir(exist_ok=True)
+            if Path(os.path.realpath(inbox_dir)).parent != real_topic:
+                raise ValueError("inbox が topic_dir 外を指している")
+            sidecar_path = inbox_dir / f"{effective_name}.meta.json"
+            if not sidecar_path.is_symlink():
+                should_write_meta = not sidecar_path.exists()
+                if not should_write_meta:
+                    with contextlib.suppress(OSError, ValueError):
+                        cur_meta = _strict_json_loads(sidecar_path.read_text(encoding="utf-8"))
+                        if isinstance(cur_meta, dict) and norm_doi:
+                            cur_orig_doi = fetch.extract_doi(str(cur_meta.get("origin") or cur_meta.get("url") or ""))
+                            if cur_orig_doi and cur_orig_doi != norm_doi:
+                                should_write_meta = True
+                if should_write_meta:
+                    _core.atomic_write_json(
+                        sidecar_path,
+                        {
+                            "name": effective_name,
+                            "url": checked_canon,
+                            "origin": checked_canon,
+                            "published": checked_pub,
+                            "short_ok": False,
+                        },
+                    )
 
         payload["items"] = items
         _core.atomic_write_json(queue_path, payload)
@@ -2693,6 +3393,8 @@ def _default_oa_probe(
     oa_urls: list[str],
     canonical_origin: str,
     published: str | None,
+    *,
+    institution_profile: dict[str, object] | None = None,
 ) -> bool:
     """候補が明示的な無料 OA URL を持つ場合、有料 TDM/ブラウザを使う前に無料取得を試みる。"""
     if not oa_urls:
@@ -2706,7 +3408,12 @@ def _default_oa_probe(
             checked_pub = fetch.check_published(published)
 
     for oa_url in oa_urls:
-        if _core.is_pirate_host(oa_url) or fetch.url_problem(oa_url):
+        if (
+            _core.is_pirate_host(oa_url)
+            or _core.is_proxy_host(oa_url, institution_profile=institution_profile)
+            or _core._text_has_private_or_proxy_url(oa_url, institution_profile=institution_profile)
+            or fetch.url_problem(oa_url)
+        ):
             continue
         buf = io.StringIO()
         meta: dict[str, object] = {}
@@ -2714,16 +3421,37 @@ def _default_oa_probe(
                 contextlib.redirect_stdout(buf):
             rc = fetch.fetch_source(Path(tmp), name, oa_url, sources_dir, allow_fallback=True, meta=meta)
         if rc == 0:
+            logged_url = (
+                _core.UNKNOWN_ORIGIN
+                if _core.is_proxy_host(oa_url, institution_profile=institution_profile)
+                else _core.redact_logged_url(oa_url, institution_profile=institution_profile)
+            )
+            sanitized_resolved = sanitize_resolved_url_for_log(
+                str(meta.get("resolved_url") or oa_url),
+                institution_profile=institution_profile,
+            )
+            safe_imgs: list[str] | None = None
+            if isinstance(meta.get("image_urls"), list):
+                cleaned_imgs = [
+                    s
+                    for u in meta["image_urls"]  # type: ignore[union-attr]
+                    if isinstance(u, str)
+                    for s in [sanitize_resolved_url_for_log(u, institution_profile=institution_profile)]
+                    if s
+                ]
+                if cleaned_imgs:
+                    safe_imgs = cleaned_imgs
             fetch.record_fetch(
                 sources_dir,
                 name,
-                _core.redact_secret_url(oa_url),
+                logged_url,
                 buf.getvalue(),
                 via=str(meta.get("via") or "oa-direct"),
-                resolved_url=sanitize_resolved_url_for_log(str(meta.get("resolved_url") or oa_url)),
+                resolved_url=sanitized_resolved,
                 origin=checked_origin,
                 published=checked_pub,
                 pdf_state=str(meta["pdf_state"]) if meta.get("pdf_state") else None,
+                image_urls=safe_imgs,
             )
             return True
     return False
@@ -3012,11 +3740,98 @@ def _breaker_keys_for(doi: str | None, url: str, landing_url: str = "") -> set[s
     return keys
 
 
+
+def _platform_for_target(doi: str | None, url: str) -> object | None:
+    """DOI プレフィックスと URL ホストの双方からプラットフォーム分類を引く（manual_only を優先）。"""
+    plats = _core.resolve_platforms(doi, url)
+    return plats[0] if plats else None
+
+
+def _custom_db_for_url(
+    url: str | None,
+    institution_profile: dict[str, object] | None,
+) -> dict[str, object] | None:
+    """institution_profile の custom_databases からパス境界・クエリ境界で該当 DB を返す。"""
+    return _core.match_custom_database(url, institution_profile)
+
+
+def _evaluate_target_policy(
+    *,
+    doi: str | None,
+    url: str | None,
+    institution_profile: dict[str, object] | None,
+    q_manual_only: bool = False,
+    q_platform_id: str | None = None,
+) -> tuple[str | None, _core.Platform | None, list[str], str | None]:
+    """対象 DOI/URL に対する manual_only と機関プロファイル利用可否を検査する。"""
+    plats = list(
+        _core.resolve_platforms(doi, url, institution_profile=institution_profile)
+    )
+    if q_platform_id and q_platform_id in _core._BY_ID:
+        qp = _core._BY_ID[q_platform_id]
+        if qp not in plats:
+            plats.append(qp)
+    plats.sort(key=lambda p: 0 if p.manual_only else 1)
+    primary_plat = plats[0] if plats else None
+
+    warnings: list[str] = []
+    for p in plats:
+        for warn in p.warnings:
+            if warn not in warnings:
+                warnings.append(warn)
+
+    custom_db = _custom_db_for_url(url, institution_profile)
+    cdb_plat = (
+        _core._BY_ID.get(str(custom_db.get("platform_family") or ""))
+        if custom_db is not None
+        else None
+    )
+    if cdb_plat is not None:
+        for warn in cdb_plat.warnings:
+            if warn not in warnings:
+                warnings.append(warn)
+    is_custom_manual = bool(
+        custom_db is not None
+        and (custom_db.get("manual_only") or (cdb_plat is not None and cdb_plat.manual_only))
+    )
+    manual_plat = next((p for p in plats if p.manual_only), None)
+    if q_manual_only or is_custom_manual or manual_plat is not None:
+        chosen = manual_plat or cdb_plat or primary_plat
+        label = (
+            chosen.name
+            if chosen is not None
+            else (str(custom_db.get("title")) if custom_db is not None else "対象")
+        )
+        reason = (
+            f"manual_only: {label} は自動取得経路を作らない分類のため、"
+            "TDM / 機関ブラウザでの取得を拒否しました。"
+            "無料 OA 版の取得か、ユーザーの手動保存（inbox 取り込み）を使ってください。"
+        )
+        return "manual_only", chosen, warnings, reason
+
+    inst_ids = _core.profile_platform_ids(institution_profile)
+    if inst_ids is not None:
+        disallowed = [p for p in plats if p.id not in inst_ids]
+        if disallowed:
+            bad_p = disallowed[0]
+            inst_id = (institution_profile or {}).get("id")
+            reason = (
+                f"not_at_institution: {bad_p.name} は機関プロファイル "
+                f"{inst_id!r} の利用可能系統に含まれていないため、"
+                "TDM / 機関ブラウザでの取得をしません。"
+                "無料 OA 版の取得か、ユーザーの手動保存（inbox 取り込み）を使ってください。"
+            )
+            return "not_at_institution", bad_p, warnings, reason
+
+    return None, primary_plat, warnings, None
+
+
 def access_status(
     topic: Path,
     *,
     profile: str = "default",
     profile_dir: Path | str | None = None,
+    institution_profile: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """設定状態・環境変数キーの有無（真偽値のみ・生値は絶対に出さない）・プロファイル状態を返す。"""
     real_topic = _require_topic_dir(topic)
@@ -3062,6 +3877,22 @@ def access_status(
         "config_exists": cfg_exists,
         "config": cfg,
         "config_error": cfg_err,
+        "institution": _core.profile_summary(institution_profile),
+        "platform_routes": {
+            plat.id: {
+                "route_type": plat.primary_route,
+                "manual_only": plat.manual_only,
+                "tdm_env_configured": {
+                    env: bool(os.environ.get(env, "").strip())
+                    for env in (*plat.tdm_env, *plat.optional_env)
+                },
+                "warnings": list(plat.warnings),
+            }
+            for plat in _core.PLATFORMS
+            if (_core.profile_platform_ids(institution_profile) is None
+                or plat.id in (_core.profile_platform_ids(institution_profile) or set()))
+            and (plat.tdm_env or plat.optional_env or plat.warnings or plat.manual_only)
+        },
         "tdm_keys_configured": {
             "elsevier_api_key": bool(os.environ.get("DEEPSEARCH_ELSEVIER_API_KEY", "").strip()),
             "elsevier_insttoken": bool(os.environ.get("DEEPSEARCH_ELSEVIER_INSTTOKEN", "").strip()),
@@ -3094,6 +3925,7 @@ def fetch_access(
     tdm_base_urls: dict[str, str] | None = None,
     browser_driver: BrowserSessionDriver | None = None,
     oa_fetcher: Callable[[Path, str, list[str], str, str | None], bool] | None = None,
+    institution_profile: dict[str, object] | None = None,
     resolver: Callable[[str], list[str]] | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
     monotonic_fn: Callable[[], float] = time.monotonic,
@@ -3232,22 +4064,56 @@ def fetch_access(
         if cname:
             cand_by_name[cname] = c
 
-    saved_names, saved_ukeys = _already_saved_sets(real_topic)
-    used_names = set(saved_names) | set(cand_by_name.keys())
+    def _lookup_cand_ref(target_doi: str | None, target_name: str | None) -> dict[str, object]:
+        if target_doi and target_doi in cand_by_doi:
+            return cand_by_doi[target_doi]
+        if target_name and target_name in cand_by_name:
+            by_n = cand_by_name[target_name]
+            by_n_doi = fetch.normalize_doi(str(by_n.get("doi") or "")) or None
+            # 対象に DOI があるのに名前一致候補が別 DOI を持つ場合は誤結合（OA URL 横取り）を防ぐため採用しない。
+            if target_doi and by_n_doi and by_n_doi != target_doi:
+                return {}
+            return by_n
+        return {}
+    saved_names, saved_ukeys, saved_name_dois = _already_saved_sets(real_topic)
+
+    def _is_target_already_saved(tname: str, tdoi: str | None, tukey: str) -> bool:
+        if tukey and tukey in saved_ukeys:
+            return True
+        if tdoi and _core.doi_key(tdoi) in saved_ukeys:
+            return True
+        if tname and tname in saved_names:
+            if tdoi and saved_name_dois.get(tname):
+                return tdoi in saved_name_dois[tname]
+            return True
+        return False
+
+    queue_path = real_topic / PAYWALL_QUEUE_FILE
+    queue_items: list[dict[str, object]] = []
+    if queue_path.is_symlink() or (queue_path.exists() and Path(os.path.realpath(queue_path)).parent != real_topic):
+        if from_queue:
+            return EXIT_ERROR, {"status": "invalid_queue", "reason": "paywall-queue.json が不正なリンク", "results": []}
+    elif queue_path.exists():
+        try:
+            qdata = _strict_json_loads(queue_path.read_text(encoding="utf-8"))
+        except ValueError:
+            qdata = None
+        if isinstance(qdata, dict) and isinstance(qdata.get("items"), list):
+            queue_items = [x for x in qdata["items"] if isinstance(x, dict)]
+        elif from_queue:
+            return EXIT_ERROR, {"status": "invalid_queue", "reason": "paywall-queue.json の構造が不正", "results": []}
+
+    existing_queue_names: set[str] = {
+        str(qi.get("expected_name") or "").strip()
+        for qi in queue_items
+        if str(qi.get("expected_name") or "").strip()
+    }
+    used_names = set(saved_names) | set(cand_by_name.keys()) | existing_queue_names
+
     targets: list[dict[str, object]] = []
 
     if from_queue:
-        queue_path = real_topic / PAYWALL_QUEUE_FILE
-        queue_items: list[dict[str, object]] = []
-        if queue_path.is_symlink() or (queue_path.exists() and Path(os.path.realpath(queue_path)).parent != real_topic):
-            return EXIT_ERROR, {"status": "invalid_queue", "reason": "paywall-queue.json が不正なリンク", "results": []}
-        if queue_path.exists():
-            qdata = _strict_json_loads(queue_path.read_text(encoding="utf-8"))
-            if not isinstance(qdata, dict) or not isinstance(qdata.get("items"), list):
-                return EXIT_ERROR, {"status": "invalid_queue", "reason": "paywall-queue.json の構造が不正", "results": []}
-            queue_items = [x for x in qdata["items"] if isinstance(x, dict)]
-
-        for qitem in queue_items:
+        for q_idx, qitem in enumerate(queue_items):
             qstatus = str(qitem.get("status") or "pending")
             # 既に saved や not_entitled と確定済みの項目は無駄に再試行しない（仕様 4.1）。
             if qstatus in ("saved", "not_entitled"):
@@ -3259,34 +4125,71 @@ def fetch_access(
             qurl = str(qitem.get("canonical_url") or (f"https://doi.org/{qdoi}" if qdoi else "")).strip()
             if not qurl or _core.is_pirate_host(qurl):
                 continue
-            qukey = _core.normalize_url_key(qurl)
-            if qname in saved_names or (qukey and qukey in saved_ukeys):
+            qukey = "" if qurl == _core.UNKNOWN_ORIGIN else _core.normalize_url_key(qurl)
+            if _is_target_already_saved(qname, qdoi, qukey):
                 continue
-            cand_ref = (cand_by_doi.get(qdoi) if qdoi else None) or cand_by_name.get(qname) or {}
+            other_q_names = {
+                str(qi.get("expected_name") or "").strip()
+                for j, qi in enumerate(queue_items)
+                if j != q_idx and str(qi.get("expected_name") or "").strip()
+            }
+            if qname in saved_names or qname in other_q_names:
+                qname = _derive_safe_name(qdoi, qurl, used_names | other_q_names)
+                used_names.add(qname)
+            cand_ref = _lookup_cand_ref(qdoi, qname)
+            q_plat_id = str(qitem.get("platform_id") or "").strip() or None
+            q_plat = _core._BY_ID.get(q_plat_id) if q_plat_id else None
+            q_manual_only = (
+                bool(qitem.get("manual_only"))
+                or qitem.get("route_type") == _core.ROUTE_MANUAL
+                or bool(q_plat and q_plat.manual_only)
+            )
+            raw_proxy_u = str(qitem.get("proxy_url") or "").strip() or None
+            valid_proxy_u: str | None = None
+            if raw_proxy_u and not _core.is_pirate_host(raw_proxy_u):
+                try:
+                    _core.validate_url(raw_proxy_u, "proxy_url")
+                    valid_proxy_u = raw_proxy_u
+                except _core.Reject:
+                    valid_proxy_u = None
+            nav_url = qurl
+            if qurl == _core.UNKNOWN_ORIGIN and not q_manual_only and valid_proxy_u:
+                nav_url = valid_proxy_u
             targets.append({
                 "name": qname,
                 "doi": qdoi,
-                "url": qurl,
-                "canonical_origin": _safe_canonical_origin(qdoi, qurl),
+                "url": nav_url,
+                "canonical_origin": _safe_canonical_origin(
+                    qdoi, qurl, institution_profile=institution_profile
+                ),
                 "published": qitem.get("published") or cand_ref.get("published"),
                 "title": qitem.get("title") or cand_ref.get("title"),
                 "venue": qitem.get("venue") or cand_ref.get("venue"),
                 "oa_urls": list(cand_ref.get("oa_urls") or []) if not qitem.get("last_fail_reason") else [],  # type: ignore[arg-type]
+                "q_manual_only": q_manual_only,
+                "q_platform_id": q_plat_id,
             })
             if max_items is not None and len(targets) >= max_items:
                 break
     else:
         item_doi = norm_arg_doi or (fetch.extract_doi(clean_arg_url) if clean_arg_url else None)
-        cand_ref = (cand_by_doi.get(item_doi) if item_doi else None) or (cand_by_name.get(name or "") if name else None) or {}
-        effective_name = (
-            (name.strip() if name else "")
-            or str(cand_ref.get("expected_source_name") or "").strip()
-            or _derive_safe_name(item_doi, clean_arg_url or f"https://doi.org/{item_doi}", used_names)
-        )
+        cand_ref = _lookup_cand_ref(item_doi, name)
+        req_name = name.strip() if name else ""
+        if req_name:
+            effective_name = req_name
+        else:
+            cand_ename = str(cand_ref.get("expected_source_name") or "").strip()
+            effective_name = (
+                cand_ename
+                if (cand_ename and cand_ename not in saved_names)
+                else _derive_safe_name(item_doi, clean_arg_url or f"https://doi.org/{item_doi}", used_names)
+            )
         if not fetch.valid_source_name(effective_name):
             return EXIT_ERROR, {"status": "invalid_target", "reason": "安全な保存名を決定できない", "results": []}
         target_u = clean_arg_url or f"https://doi.org/{item_doi}"
-        canon_orig = _safe_canonical_origin(item_doi, target_u)
+        canon_orig = _safe_canonical_origin(
+            item_doi, target_u, institution_profile=institution_profile
+        )
         targets.append({
             "name": effective_name,
             "doi": item_doi,
@@ -3296,6 +4199,8 @@ def fetch_access(
             "title": cand_ref.get("title"),
             "venue": cand_ref.get("venue"),
             "oa_urls": list(cand_ref.get("oa_urls") or []),  # type: ignore[arg-type]
+            "q_manual_only": False,
+            "q_platform_id": None,
         })
 
     if not targets:
@@ -3332,10 +4237,59 @@ def fetch_access(
     broken_at_idx: int | None = None
 
     results: list[dict[str, object]] = []
+    route_warnings: list[str] = []
+    manual_only_count = 0
     saved_count = 0
     not_entitled_count = 0
     queued_count = 0
     failed_count = 0
+
+    def _record_policy_block(
+        *,
+        block_status: str,
+        plat: _core.Platform | None,
+        warns: list[str],
+        reason: str,
+        iname: str,
+        idoi: str | None,
+        iorigin: str,
+        ipub: str | None,
+        ititle: str | None,
+        ivenue: str | None,
+    ) -> None:
+        nonlocal manual_only_count, queued_count
+        for w in warns:
+            if w not in route_warnings:
+                route_warnings.append(w)
+        is_manual = block_status == "manual_only"
+        if is_manual:
+            manual_only_count += 1
+        queued_count += 1
+        _upsert_paywall_queue_entry(
+            real_topic,
+            name=iname,
+            doi=idoi,
+            canonical_url=iorigin,
+            published=ipub,
+            title=ititle,
+            venue=ivenue,
+            status="pending",
+            reason=reason,
+            now=stamp,
+            manual_only=is_manual,
+            institution_profile=institution_profile,
+        )
+        entry: dict[str, object] = {
+            "name": iname,
+            "doi": idoi,
+            "status": block_status,
+            "platform_id": plat.id if plat is not None else None,
+            "reason": reason,
+        }
+        if is_manual:
+            entry["route_type"] = plat.primary_route if plat is not None else _core.ROUTE_MANUAL
+            entry["warnings"] = list(warns)
+        results.append(entry)
 
     try:
         for item_idx, item in enumerate(targets):
@@ -3347,15 +4301,42 @@ def fetch_access(
             ititle = str(item["title"]) if item.get("title") else None
             ivenue = str(item["venue"]) if item.get("venue") else None
             ioa_urls = [str(u) for u in (item.get("oa_urls") or []) if isinstance(u, str)]  # type: ignore[union-attr]
+            q_manual_only = bool(item.get("q_manual_only"))
+            q_platform_id = str(item["q_platform_id"]) if item.get("q_platform_id") else None
 
             ukey = _core.normalize_url_key(iorigin)
-            if iname in saved_names or (ukey and ukey in saved_ukeys):
+            if _is_target_already_saved(iname, idoi, ukey):
                 saved_count += 1
                 results.append({"name": iname, "doi": idoi, "status": "already_saved"})
                 continue
+            if iname in saved_names:
+                iname = _derive_safe_name(idoi, iurl, used_names)
+                used_names.add(iname)
 
             # 段階1: 無料 OA 候補があれば先に試す
-            if ioa_urls and oa_probe(real_topic, iname, ioa_urls, iorigin, ipub):
+            oa_saved = False
+            if ioa_urls:
+                try:
+                    sig_params = inspect.signature(oa_probe).parameters
+                    supports_inst = (
+                        "institution_profile" in sig_params
+                        or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values())
+                    )
+                except (TypeError, ValueError):
+                    supports_inst = False
+                oa_saved = (
+                    oa_probe(
+                        real_topic,
+                        iname,
+                        ioa_urls,
+                        iorigin,
+                        ipub,
+                        institution_profile=institution_profile,  # type: ignore[call-arg]
+                    )
+                    if supports_inst
+                    else oa_probe(real_topic, iname, ioa_urls, iorigin, ipub)
+                )
+            if oa_saved:
                 saved_count += 1
                 saved_names.add(iname)
                 if ukey:
@@ -3372,8 +4353,54 @@ def fetch_access(
                     reason=None,
                     via="oa-direct",
                     now=stamp,
+                    institution_profile=institution_profile,
                 )
                 results.append({"name": iname, "doi": idoi, "status": "saved", "via": "oa-direct"})
+                continue
+
+            # 出版社分類・機関プロファイル境界の強制（通信前検査）
+            block_status, target_plat, target_warns, block_reason = _evaluate_target_policy(
+                doi=idoi,
+                url=iurl,
+                institution_profile=institution_profile,
+                q_manual_only=q_manual_only,
+                q_platform_id=q_platform_id,
+            )
+            for warn in target_warns:
+                if warn not in route_warnings:
+                    route_warnings.append(warn)
+            if block_status is not None and block_reason is not None:
+                _record_policy_block(
+                    block_status=block_status,
+                    plat=target_plat,
+                    warns=target_warns,
+                    reason=block_reason,
+                    iname=iname,
+                    idoi=idoi,
+                    iorigin=iorigin,
+                    ipub=ipub,
+                    ititle=ititle,
+                    ivenue=ivenue,
+                )
+                continue
+
+            if iurl == _core.UNKNOWN_ORIGIN:
+                queued_count += 1
+                note = "canonical_url が不明で proxy_url も無いため手動保存待ち（inbox 取り込み）"
+                _upsert_paywall_queue_entry(
+                    real_topic,
+                    name=iname,
+                    doi=idoi,
+                    canonical_url=iorigin,
+                    published=ipub,
+                    title=ititle,
+                    venue=ivenue,
+                    status="pending",
+                    reason=note,
+                    now=stamp,
+                    institution_profile=institution_profile,
+                )
+                results.append({"name": iname, "doi": idoi, "status": "queued", "reason": note})
                 continue
 
             # 段階2: 層2B 出版社公式 TDM API
@@ -3405,6 +4432,7 @@ def fetch_access(
                         reason=None,
                         via=tdm_via,
                         now=stamp,
+                        institution_profile=institution_profile,
                     )
                     results.append({"name": iname, "doi": idoi, "status": "saved", "via": tdm_via})
                     continue
@@ -3424,6 +4452,7 @@ def fetch_access(
                     status="pending",
                     reason=note,
                     now=stamp,
+                    institution_profile=institution_profile,
                 )
                 results.append({"name": iname, "doi": idoi, "status": "queued", "reason": note})
                 continue
@@ -3442,6 +4471,7 @@ def fetch_access(
                     status="pending",
                     reason=note,
                     now=stamp,
+                    institution_profile=institution_profile,
                 )
                 if not use_tdm:
                     policy_stop_code = "profile_not_logged_in"
@@ -3479,6 +4509,7 @@ def fetch_access(
                     status="pending",
                     reason=note,
                     now=stamp,
+                    institution_profile=institution_profile,
                 )
                 results.append({"name": iname, "doi": idoi, "status": "browser_cap_reached", "reason": note})
                 continue
@@ -3489,7 +4520,10 @@ def fetch_access(
                     active_driver = (
                         browser_driver
                         if browser_driver is not None
-                        else PlaywrightBrowserDriver(resolver=resolver)
+                        else PlaywrightBrowserDriver(
+                            institution_profile=institution_profile,
+                            resolver=resolver,
+                        )
                     )
                     active_driver.start(resolved_profile, headless=True)
                 except AccessPolicyError as exc:
@@ -3510,7 +4544,12 @@ def fetch_access(
                 sleep_fn(wait_needed)
 
             allowed_nav, nav_reason = check_browser_request_route(
-                iurl, resource_type="document", is_navigation=True, resolver=resolver, host_cache=None
+                iurl,
+                resource_type="document",
+                is_navigation=True,
+                institution_profile=institution_profile,
+                resolver=resolver,
+                host_cache=None,
             )
             if not allowed_nav:
                 failed_count += 1
@@ -3531,13 +4570,42 @@ def fetch_access(
             try:
                 page_res = active_driver.open_article(iurl)
             except fetch.UnsafeURL as exc:
+                msg_unsafe = redact_secrets(exc, institution_profile=institution_profile)
+                if "manual_only_blocked" in str(exc):
+                    _record_policy_block(
+                        block_status="manual_only",
+                        plat=None,
+                        warns=[],
+                        reason=msg_unsafe,
+                        iname=iname,
+                        idoi=idoi,
+                        iorigin=iorigin,
+                        ipub=ipub,
+                        ititle=ititle,
+                        ivenue=ivenue,
+                    )
+                    continue
+                if "not_at_institution_blocked" in str(exc):
+                    _record_policy_block(
+                        block_status="not_at_institution",
+                        plat=None,
+                        warns=[],
+                        reason=msg_unsafe,
+                        iname=iname,
+                        idoi=idoi,
+                        iorigin=iorigin,
+                        ipub=ipub,
+                        ititle=ititle,
+                        ivenue=ivenue,
+                    )
+                    continue
                 failed_count += 1
                 results.append({
                     "name": iname,
                     "doi": idoi,
                     "status": "failed",
                     "classification": "route_blocked",
-                    "reason": redact_secrets(exc),
+                    "reason": msg_unsafe,
                 })
                 continue
             except AccessPolicyError as exc:
@@ -3550,14 +4618,35 @@ def fetch_access(
                     "name": iname,
                     "doi": idoi,
                     "status": "failed",
-                    "reason": redact_secrets(exc),
+                    "reason": redact_secrets(exc, institution_profile=institution_profile),
                 })
+                continue
+
+            pre_land_block, pre_land_plat, pre_land_warns, pre_land_reason = _evaluate_target_policy(
+                doi=idoi,
+                url=page_res.final_url,
+                institution_profile=institution_profile,
+            )
+            if pre_land_block is not None and pre_land_reason is not None:
+                _record_policy_block(
+                    block_status=pre_land_block,
+                    plat=pre_land_plat,
+                    warns=pre_land_warns,
+                    reason=pre_land_reason,
+                    iname=iname,
+                    idoi=idoi,
+                    iorigin=iorigin,
+                    ipub=ipub,
+                    ititle=ititle,
+                    ivenue=ivenue,
+                )
                 continue
 
             ok_landing, landing_reason = check_browser_request_route(
                 page_res.final_url,
                 resource_type="document",
                 is_navigation=True,
+                institution_profile=institution_profile,
                 resolver=resolver,
                 host_cache=None,
             )
@@ -3580,14 +4669,69 @@ def fetch_access(
             for dk in all_keys:
                 last_domain_browser_at[dk] = monotonic_fn()
 
-            # ナビゲーション自体が直接 PDF バイナリを返した場合
-            if page_res.direct_pdf_bytes and page_res.direct_pdf_bytes[:5] == b"%PDF-":
+            # ナビゲーション自体が直接 PDF バイナリを返した場合です。
+            # HTTP エラー応答に PDF らしいバイト列が付いていても、取得成功とは扱いません。
+            if (
+                page_res.direct_pdf_bytes
+                and is_pdf_payload(page_res.direct_pdf_bytes)
+                and 200 <= page_res.status_code < 300
+            ):
+                req_doi = idoi
                 if not idoi:
                     url_doi = fetch.extract_doi(page_res.final_url)
                     if url_doi:
                         idoi = url_doi
                         iorigin = f"https://doi.org/{url_doi}"
                         ukey = _core.normalize_url_key(iorigin)
+                # (a) 着地先 URL と URL 由来 DOI に対する再検査
+                land_block, land_plat, land_warns, land_reason = _evaluate_target_policy(
+                    doi=idoi,
+                    url=page_res.final_url,
+                    institution_profile=institution_profile,
+                )
+                if land_block is not None and land_reason is not None:
+                    _record_policy_block(
+                        block_status=land_block,
+                        plat=land_plat,
+                        warns=land_warns,
+                        reason=land_reason,
+                        iname=iname,
+                        idoi=idoi,
+                        iorigin=iorigin,
+                        ipub=ipub,
+                        ititle=ititle,
+                        ivenue=ivenue,
+                    )
+                    continue
+                if req_doi:
+                    final_u_unquoted = urllib.parse.unquote(page_res.final_url)
+                    url_has_req = _has_doi_boundary_match(
+                        final_u_unquoted, req_doi, allow_whitespace=False
+                    )
+                    url_dois = _extract_dois_from_text(final_u_unquoted)
+                    extracted_direct_txt = _extract_pdf_text_from_bytes(page_res.direct_pdf_bytes)
+                    body_has_req = _has_doi_boundary_match(
+                        extracted_direct_txt, req_doi, allow_whitespace=True
+                    )
+                    body_dois = _extract_dois_from_text(extracted_direct_txt)
+                    all_dois = set(url_dois) | set(body_dois)
+                    prob_kind_direct, _ = fetch.content_problem(extracted_direct_txt, is_pdf=True)
+                    if (all_dois and not (url_has_req or body_has_req)) or (
+                        not url_has_req and not body_has_req and prob_kind_direct is None
+                    ):
+                        failed_count += 1
+                        mismatch_msg = (
+                            f"直接 PDF の DOI（{','.join(sorted(all_dois)) or 'なし'}）が"
+                            f"要求 DOI（{req_doi}）と一致しない"
+                        )
+                        results.append({
+                            "name": iname,
+                            "doi": req_doi,
+                            "status": "failed",
+                            "classification": "doi_mismatch",
+                            "reason": mismatch_msg,
+                        })
+                        continue
                 ok, reason = _save_verified_bytes(
                     real_topic,
                     name=iname,
@@ -3598,6 +4742,7 @@ def fetch_access(
                     resolved_url=page_res.final_url,
                     origin=iorigin,
                     published=ipub,
+                    institution_profile=institution_profile,
                 )
                 if ok:
                     saved_count += 1
@@ -3616,9 +4761,34 @@ def fetch_access(
                         reason=None,
                         via="auth-browser",
                         now=stamp,
+                        institution_profile=institution_profile,
                     )
                     results.append({"name": iname, "doi": idoi, "status": "saved", "via": "auth-browser"})
                     continue
+                # 直接 PDF の検証・抽出に失敗した場合は、空の HTML として先へ進めず理由つきで失敗にします。
+                failed_count += 1
+                queued_count += 1
+                _upsert_paywall_queue_entry(
+                    real_topic,
+                    name=iname,
+                    doi=idoi,
+                    canonical_url=iorigin,
+                    published=ipub,
+                    title=ititle,
+                    venue=ivenue,
+                    status="pending",
+                    reason=f"pdf_extraction_failed: {reason}",
+                    now=stamp,
+                    institution_profile=institution_profile,
+                )
+                results.append({
+                    "name": iname,
+                    "doi": idoi,
+                    "status": "failed",
+                    "classification": "pdf_extraction_failed",
+                    "reason": reason,
+                })
+                continue
 
             extracted_meta = extract_academic_metadata(page_res.html, page_res.final_url)
             if not idoi:
@@ -3628,12 +4798,37 @@ def fetch_access(
                     iorigin = f"https://doi.org/{discovered_doi}"
                     ukey = _core.normalize_url_key(iorigin)
 
+            # (a)/(b) 着地先 URL と回収 DOI に対する manual_only / 機関境界の再検査
+            land_block, land_plat, land_warns, land_reason = _evaluate_target_policy(
+                doi=idoi,
+                url=page_res.final_url,
+                institution_profile=institution_profile,
+            )
+            if land_block is not None and land_reason is not None:
+                _record_policy_block(
+                    block_status=land_block,
+                    plat=land_plat,
+                    warns=land_warns,
+                    reason=land_reason,
+                    iname=iname,
+                    idoi=idoi,
+                    iorigin=iorigin,
+                    ipub=ipub,
+                    ititle=ititle,
+                    ivenue=ivenue,
+                )
+                continue
+
             # 1) CAPTCHA / Challenge と 2) SSO ログイン切れを先に検査し、該当時は同実行のブラウザループを即停止する。
             barrier_kind, barrier_msg = classify_browser_barrier(
                 page_res.final_url, page_res.html, extracted_meta
             )
             if barrier_kind in ("challenge_detected", "session_expired"):
-                relogin_url = _core.redact_secret_url(iurl)
+                relogin_url = (
+                    _core.UNKNOWN_ORIGIN
+                    if _core.is_proxy_host(iurl, institution_profile=institution_profile)
+                    else _core.redact_secret_url(iurl)
+                )
                 full_msg = (
                     f"{barrier_msg}。access.py login --url \"{relogin_url}\" でログインを更新するか、"
                     "inbox/ へ手動保存して ingest.py --inbox を実行してください。"
@@ -3655,6 +4850,7 @@ def fetch_access(
                     status="pending",
                     reason=f"{barrier_kind}: {barrier_msg}",
                     now=stamp,
+                    institution_profile=institution_profile,
                 )
                 results.append({
                     "name": iname,
@@ -3681,6 +4877,7 @@ def fetch_access(
                     status="pending",
                     reason=msg_403,
                     now=stamp,
+                    institution_profile=institution_profile,
                 )
                 results.append({
                     "name": iname,
@@ -3688,6 +4885,41 @@ def fetch_access(
                     "status": "stopped",
                     "classification": "http_401_403",
                     "reason": msg_403,
+                })
+                continue
+
+            if page_res.status_code >= 400 and not (
+                page_res.status_code in (401, 403) and barrier_kind == "not_entitled"
+            ):
+                # 404・429・5xx 等のエラー応答は、メタデータが読めても取得成功とは扱いません。
+                # 401/403 で未購読と判定できた場合は、従来どおりメタデータ回収と未購読記録へ進みます。
+                # 429 は同一ドメインへの連続アクセスを止めるためブレーカーも立てます。
+                msg_http = f"着地ページが HTTP {page_res.status_code} を返した"
+                classification = "http_429" if page_res.status_code == 429 else f"http_{page_res.status_code}"
+                if page_res.status_code == 429:
+                    for dk in all_keys:
+                        tripped_breakers[dk] = ("http_429", msg_http)
+                failed_count += 1
+                queued_count += 1
+                _upsert_paywall_queue_entry(
+                    real_topic,
+                    name=iname,
+                    doi=idoi,
+                    canonical_url=iorigin,
+                    published=ipub,
+                    title=ititle,
+                    venue=ivenue,
+                    status="pending",
+                    reason=f"{classification}: {msg_http}",
+                    now=stamp,
+                    institution_profile=institution_profile,
+                )
+                results.append({
+                    "name": iname,
+                    "doi": idoi,
+                    "status": "failed",
+                    "classification": classification,
+                    "reason": msg_http,
                 })
                 continue
 
@@ -3715,6 +4947,7 @@ def fetch_access(
                 expected_name=iname,
                 meta=extracted_meta,
                 now=stamp,
+                institution_profile=institution_profile,
             )
             effective_pub = str(extracted_meta.get("published") or ipub or "") or None
             effective_title = str(extracted_meta.get("title") or ititle or "") or None
@@ -3735,6 +4968,7 @@ def fetch_access(
                     status="not_entitled",
                     reason=f"not_entitled: {barrier_msg}",
                     now=stamp,
+                    institution_profile=institution_profile,
                 )
                 results.append({
                     "name": iname,
@@ -3748,12 +4982,46 @@ def fetch_access(
 
             pdf_saved = False
             pdf_stop_kind: str | None = None
+            pdf_policy_blocked = False
             pdf_mismatch_seen = False
+            pdf_extraction_failed_seen = False
             pdf_last_reason = barrier_msg or "PDF 導線が見つからないか契約外"
+            pdf_attempts = 0
+            pdf_seen_urls = {u for u, _k in pdf_candidates}
+            cand_idx = 0
 
-            for cand_pdf_url, cand_pdf_kind in pdf_candidates:
+            while cand_idx < len(pdf_candidates) and pdf_attempts < MAX_PDF_CANDIDATE_ATTEMPTS:
+                cand_pdf_url, cand_pdf_kind = pdf_candidates[cand_idx]
+                cand_idx += 1
+                pdf_attempts += 1
+                # (c) PDF 候補 URL に対する manual_only / 機関境界検査
+                cand_block, cand_plat, cand_warns, cand_reason = _evaluate_target_policy(
+                    doi=idoi,
+                    url=cand_pdf_url,
+                    institution_profile=institution_profile,
+                )
+                if cand_block is not None and cand_reason is not None:
+                    _record_policy_block(
+                        block_status=cand_block,
+                        plat=cand_plat,
+                        warns=cand_warns,
+                        reason=cand_reason,
+                        iname=iname,
+                        idoi=idoi,
+                        iorigin=iorigin,
+                        ipub=effective_pub,
+                        ititle=effective_title,
+                        ivenue=effective_venue,
+                    )
+                    pdf_policy_blocked = True
+                    break
                 ok_pdf_route, pdf_route_reason = check_browser_request_route(
-                    cand_pdf_url, resource_type="fetch", is_navigation=False, resolver=resolver, host_cache=None
+                    cand_pdf_url,
+                    resource_type="fetch",
+                    is_navigation=False,
+                    institution_profile=institution_profile,
+                    resolver=resolver,
+                    host_cache=None,
                 )
                 if not ok_pdf_route:
                     pdf_last_reason = f"PDF URL を遮断した（{pdf_route_reason}）"
@@ -3761,20 +5029,78 @@ def fetch_access(
                 try:
                     pdf_res = active_driver.fetch_pdf(cand_pdf_url, referer=page_res.final_url)
                 except fetch.UnsafeURL as exc:
-                    pdf_last_reason = redact_secrets(exc)
+                    msg_pdf_unsafe = redact_secrets(exc, institution_profile=institution_profile)
+                    if "manual_only_blocked" in str(exc):
+                        _record_policy_block(
+                            block_status="manual_only",
+                            plat=None,
+                            warns=[],
+                            reason=msg_pdf_unsafe,
+                            iname=iname,
+                            idoi=idoi,
+                            iorigin=iorigin,
+                            ipub=effective_pub,
+                            ititle=effective_title,
+                            ivenue=effective_venue,
+                        )
+                        pdf_policy_blocked = True
+                        break
+                    if "not_at_institution_blocked" in str(exc):
+                        _record_policy_block(
+                            block_status="not_at_institution",
+                            plat=None,
+                            warns=[],
+                            reason=msg_pdf_unsafe,
+                            iname=iname,
+                            idoi=idoi,
+                            iorigin=iorigin,
+                            ipub=effective_pub,
+                            ititle=effective_title,
+                            ivenue=effective_venue,
+                        )
+                        pdf_policy_blocked = True
+                        break
+                    pdf_last_reason = msg_pdf_unsafe
                     continue
                 except Exception as exc:  # noqa: BLE001
-                    pdf_last_reason = redact_secrets(exc)
+                    pdf_last_reason = redact_secrets(exc, institution_profile=institution_profile)
                     continue
 
+                # (c) PDF リダイレクト着地 URL に対する manual_only / 機関境界検査
+                pfin_block, pfin_plat, pfin_warns, pfin_reason = _evaluate_target_policy(
+                    doi=idoi,
+                    url=pdf_res.final_url,
+                    institution_profile=institution_profile,
+                )
+                if pfin_block is not None and pfin_reason is not None:
+                    _record_policy_block(
+                        block_status=pfin_block,
+                        plat=pfin_plat,
+                        warns=pfin_warns,
+                        reason=pfin_reason,
+                        iname=iname,
+                        idoi=idoi,
+                        iorigin=iorigin,
+                        ipub=effective_pub,
+                        ititle=effective_title,
+                        ivenue=effective_venue,
+                    )
+                    pdf_policy_blocked = True
+                    break
+
                 ok_pdf_final, pdf_final_reason = check_browser_request_route(
-                    pdf_res.final_url, resource_type="fetch", is_navigation=False, resolver=resolver, host_cache=None
+                    pdf_res.final_url,
+                    resource_type="fetch",
+                    is_navigation=False,
+                    institution_profile=institution_profile,
+                    resolver=resolver,
+                    host_cache=None,
                 )
                 if not ok_pdf_final:
                     pdf_last_reason = f"PDF 最終 URL を遮断した（{pdf_final_reason}）"
                     continue
 
-                if pdf_res.status_code in (401, 403) and pdf_res.data[:5] != b"%PDF-":
+                if pdf_res.status_code in (401, 403):
                     decoded_err = fetch.decode_text(pdf_res.data[:16384], pdf_res.content_type)
                     err_meta = extract_academic_metadata(decoded_err, pdf_res.final_url)
                     sub_kind, sub_msg = classify_browser_barrier(pdf_res.final_url, decoded_err, err_meta)
@@ -3794,18 +5120,24 @@ def fetch_access(
                         tripped_breakers[dk] = ("http_401_403", pdf_last_reason)
                     break
 
-                if pdf_res.data[:5] == b"%PDF-":
+                if not (200 <= pdf_res.status_code < 300):
+                    # エラー応答は、PDF らしいバイト列が付いていても保存しません。
+                    pdf_last_reason = f"PDF 取得が HTTP {pdf_res.status_code} を返した"
+                    continue
+
+                if is_pdf_payload(pdf_res.data):
+                    req_doi_for_save: str | None = None
                     if cand_pdf_kind == "generic_pdf_link" and idoi:
-                        try:
-                            extracted_pdf_txt = _extract_pdf_text_from_bytes(pdf_res.data)
-                        except (OSError, ValueError):
-                            extracted_pdf_txt = ""
-                        compact_txt = re.sub(r"\s+", "", extracted_pdf_txt).lower()
-                        compact_doi = re.sub(r"\s+", "", idoi).lower()
-                        if compact_doi not in compact_txt:
-                            pdf_mismatch_seen = True
-                            pdf_last_reason = f"pdf_doi_mismatch: 汎用 pdf_links の PDF 本文に要求 DOI（{idoi}）が含まれない"
-                            continue
+                        extracted_pdf_txt = _extract_pdf_text_from_bytes(pdf_res.data)
+                        if extracted_pdf_txt.strip():
+                            if not _has_doi_boundary_match(extracted_pdf_txt, idoi, allow_whitespace=True):
+                                pdf_mismatch_seen = True
+                                pdf_last_reason = f"pdf_doi_mismatch: 汎用 pdf_links の PDF 本文に要求 DOI（{idoi}）が含まれない"
+                                continue
+                        else:
+                            # 外部 PDF 抽出器不在・例外等で本文が空のときは doi_mismatch 扱いせず、
+                            # _save_verified_bytes へ進めて抽出失敗（inbox/<name>.unverified.pdf 保持）にする。
+                            req_doi_for_save = idoi
                     ok_save, save_reason = _save_verified_bytes(
                         real_topic,
                         name=iname,
@@ -3816,6 +5148,8 @@ def fetch_access(
                         resolved_url=pdf_res.final_url,
                         origin=iorigin,
                         published=effective_pub,
+                        institution_profile=institution_profile,
+                        require_doi=req_doi_for_save,
                     )
                     if ok_save:
                         pdf_saved = True
@@ -3835,6 +5169,7 @@ def fetch_access(
                             reason=None,
                             via="auth-browser",
                             now=stamp,
+                            institution_profile=institution_profile,
                         )
                         results.append({
                             "name": iname,
@@ -3844,10 +5179,14 @@ def fetch_access(
                             "metadata_recovered": True,
                         })
                         break
+                    if save_reason.startswith("pdf_doi_mismatch:"):
+                        pdf_mismatch_seen = True
+                    elif (real_topic / INBOX_DIR_NAME / f"{iname}.unverified.pdf").is_file():
+                        pdf_extraction_failed_seen = True
                     pdf_last_reason = save_reason
                 else:
-                    # PDF URL がログイン HTML や購入画面を返した場合
-                    decoded_html = fetch.decode_text(pdf_res.data[:32768], pdf_res.content_type)
+                    # PDF URL が HTML を返した場合です。HTML を PDF として保存はしません。
+                    decoded_html = fetch.decode_text(pdf_res.data[:262144], pdf_res.content_type)
                     sub_meta = extract_academic_metadata(decoded_html, pdf_res.final_url)
                     sub_kind, sub_msg = classify_browser_barrier(pdf_res.final_url, decoded_html, sub_meta)
                     if sub_kind in ("challenge_detected", "session_expired"):
@@ -3859,10 +5198,66 @@ def fetch_access(
                         policy_stop_reason = sub_msg
                         policy_stop_class = sub_kind
                         break
-                    pdf_stop_kind = "not_entitled"
-                    pdf_last_reason = sub_msg or "PDF リンク先が HTML（購入またはログイン画面）を返した"
+                    if sub_kind == "not_entitled":
+                        pdf_stop_kind = "not_entitled"
+                        pdf_last_reason = sub_msg
+                        continue
+                    sub_dois = list(sub_meta.get("dois") or [])  # type: ignore[arg-type]
+                    if idoi and sub_dois and idoi not in sub_dois:
+                        pdf_mismatch_seen = True
+                        pdf_last_reason = (
+                            f"pdf_doi_mismatch: 二段目 HTML の DOI（{','.join(sub_dois)}）"
+                            f"が要求 DOI（{idoi}）と一致しない"
+                        )
+                        continue
+                    if not idoi:
+                        sub_doi = fetch.normalize_doi(str(sub_meta.get("doi") or "")) or None
+                        if sub_doi:
+                            sub_block, sub_plat, sub_warns, sub_reason = _evaluate_target_policy(
+                                doi=sub_doi,
+                                url=pdf_res.final_url,
+                                institution_profile=institution_profile,
+                            )
+                            if sub_block is not None and sub_reason is not None:
+                                _record_policy_block(
+                                    block_status=sub_block,
+                                    plat=sub_plat,
+                                    warns=sub_warns,
+                                    reason=sub_reason,
+                                    iname=iname,
+                                    idoi=sub_doi,
+                                    iorigin=f"https://doi.org/{sub_doi}",
+                                    ipub=effective_pub,
+                                    ititle=effective_title,
+                                    ivenue=effective_venue,
+                                )
+                                pdf_policy_blocked = True
+                                break
+                            idoi = sub_doi
+                            iorigin = f"https://doi.org/{sub_doi}"
+                            ukey = _core.normalize_url_key(iorigin)
+                    # ePDF ビューア等の HTML 内に本物の PDF 導線がある場合は、試行上限の範囲で追います。
+                    nested = classify_candidate_pdf_urls(pdf_res.final_url, idoi, sub_meta)
+                    added_nested = False
+                    for nested_url, nested_kind in nested:
+                        if len(pdf_candidates) >= MAX_PDF_CANDIDATE_ATTEMPTS * 3:
+                            break
+                        if nested_url not in pdf_seen_urls:
+                            pdf_seen_urls.add(nested_url)
+                            effective_nested_kind = (
+                                "generic_pdf_link"
+                                if cand_pdf_kind == "generic_pdf_link"
+                                else nested_kind
+                            )
+                            pdf_candidates.append((nested_url, effective_nested_kind))
+                            added_nested = True
+                    pdf_last_reason = (
+                        "PDF リンク先が HTML ビューアだったため、内部の PDF 導線を追跡する"
+                        if added_nested
+                        else "PDF リンク先が PDF ではない HTML を返した（マジックバイト不一致）"
+                    )
 
-            if pdf_saved:
+            if pdf_saved or pdf_policy_blocked:
                 continue
 
             if pdf_stop_kind in ("challenge_detected", "session_expired"):
@@ -3878,6 +5273,7 @@ def fetch_access(
                     status="pending",
                     reason=f"{pdf_stop_kind}: {pdf_last_reason}",
                     now=stamp,
+                    institution_profile=institution_profile,
                 )
                 results.append({
                     "name": iname,
@@ -3888,6 +5284,57 @@ def fetch_access(
                     "reason": pdf_last_reason,
                 })
                 break
+
+            # 6) PDF が取れなくても、着地 HTML 自体が本文を含む場合は HTML 本文を保存します。
+            # 抄録のみ・購入案内・ログイン画面は assess_html_fulltext と障壁判定で弾きます。
+            html_fulltext_reason = ""
+            if barrier_kind is None:
+                is_fulltext, html_fulltext_reason, _html_stats = assess_html_fulltext(
+                    page_res.html, extracted_meta
+                )
+                if is_fulltext:
+                    ok_html, html_reason = _save_verified_bytes(
+                        real_topic,
+                        name=iname,
+                        target_url=iorigin,
+                        payload=page_res.html.encode("utf-8"),
+                        is_pdf=False,
+                        via="auth-browser",
+                        resolved_url=page_res.final_url,
+                        origin=iorigin,
+                        published=effective_pub,
+                        payload_is_html=True,
+                        institution_profile=institution_profile,
+                    )
+                    if ok_html:
+                        saved_count += 1
+                        saved_names.add(iname)
+                        if ukey:
+                            saved_ukeys.add(ukey)
+                        _upsert_paywall_queue_entry(
+                            real_topic,
+                            name=iname,
+                            doi=idoi,
+                            canonical_url=iorigin,
+                            published=effective_pub,
+                            title=effective_title,
+                            venue=effective_venue,
+                            status="saved",
+                            reason=None,
+                            via="auth-browser",
+                            now=stamp,
+                            institution_profile=institution_profile,
+                        )
+                        results.append({
+                            "name": iname,
+                            "doi": idoi,
+                            "status": "saved",
+                            "via": "auth-browser",
+                            "metadata_recovered": True,
+                            "format": "html",
+                        })
+                        continue
+                    pdf_last_reason = html_reason
 
             if pdf_mismatch_seen and barrier_kind != "not_entitled" and pdf_stop_kind is None:
                 failed_count += 1
@@ -3901,7 +5348,64 @@ def fetch_access(
                 })
                 continue
 
-            not_entitled_count += 1
+            if pdf_extraction_failed_seen and barrier_kind != "not_entitled" and pdf_stop_kind is None:
+                failed_count += 1
+                queued_count += 1
+                _upsert_paywall_queue_entry(
+                    real_topic,
+                    name=iname,
+                    doi=idoi,
+                    canonical_url=iorigin,
+                    published=effective_pub,
+                    title=effective_title,
+                    venue=effective_venue,
+                    status="pending",
+                    reason=f"pdf_extraction_failed: {pdf_last_reason}",
+                    now=stamp,
+                    institution_profile=institution_profile,
+                )
+                results.append({
+                    "name": iname,
+                    "doi": idoi,
+                    "status": "failed",
+                    "classification": "pdf_extraction_failed",
+                    "metadata_recovered": True,
+                    "reason": pdf_last_reason,
+                })
+                continue
+
+            if barrier_kind == "not_entitled" or pdf_stop_kind == "not_entitled":
+                not_entitled_count += 1
+                _upsert_paywall_queue_entry(
+                    real_topic,
+                    name=iname,
+                    doi=idoi,
+                    canonical_url=iorigin,
+                    published=effective_pub,
+                    title=effective_title,
+                    venue=effective_venue,
+                    status="not_entitled",
+                    reason=f"not_entitled: {pdf_last_reason}",
+                    now=stamp,
+                    institution_profile=institution_profile,
+                )
+                results.append({
+                    "name": iname,
+                    "doi": idoi,
+                    "status": "not_entitled",
+                    "classification": "not_entitled",
+                    "metadata_recovered": True,
+                    "reason": pdf_last_reason,
+                })
+                continue
+
+            # 未購読の証拠が無いまま本文を確認できなかった場合は、未購読と確定せず
+            # 再試行可能な保留として理由つきで記録します（抄録のみの場合を含みます）。
+            failed_count += 1
+            queued_count += 1
+            fail_reason = pdf_last_reason
+            if html_fulltext_reason:
+                fail_reason = f"{fail_reason}。HTML本文判定: {html_fulltext_reason}"
             _upsert_paywall_queue_entry(
                 real_topic,
                 name=iname,
@@ -3910,17 +5414,18 @@ def fetch_access(
                 published=effective_pub,
                 title=effective_title,
                 venue=effective_venue,
-                status="not_entitled",
-                reason=f"not_entitled: {pdf_last_reason}",
+                status="pending",
+                reason=f"fulltext_not_confirmed: {fail_reason}",
                 now=stamp,
+                institution_profile=institution_profile,
             )
             results.append({
                 "name": iname,
                 "doi": idoi,
-                "status": "not_entitled",
-                "classification": "not_entitled",
+                "status": "failed",
+                "classification": "fulltext_not_confirmed",
                 "metadata_recovered": True,
-                "reason": pdf_last_reason,
+                "reason": fail_reason,
             })
         if policy_stop_code == "relogin_or_manual_required" and broken_at_idx is not None:
             for rem_item in targets[broken_at_idx + 1:]:
@@ -3941,12 +5446,28 @@ def fetch_access(
         )
         return exit_stop, {
             "status": policy_stop_code,
-            "reason": redact_secrets(policy_stop_reason),
+            "reason": redact_secrets(policy_stop_reason, institution_profile=institution_profile),
             "guidance": MANUAL_FALLBACK_GUIDANCE,
             "saved": saved_count,
             "not_entitled": not_entitled_count,
             "queued": queued_count,
             "failed": failed_count,
+            "manual_only": manual_only_count,
+            "warnings": route_warnings,
+            "results": results,
+        }
+
+    if manual_only_count and saved_count == 0 and manual_only_count == len(targets):
+        return EXIT_REJECTED, {
+            "status": "manual_only",
+            "reason": "対象はすべて manual-only 分類のため自動取得を拒否しました。",
+            "guidance": MANUAL_FALLBACK_GUIDANCE,
+            "saved": saved_count,
+            "not_entitled": not_entitled_count,
+            "queued": queued_count,
+            "failed": failed_count,
+            "manual_only": manual_only_count,
+            "warnings": route_warnings,
             "results": results,
         }
 
@@ -3966,6 +5487,8 @@ def fetch_access(
         "not_entitled": not_entitled_count,
         "queued": queued_count,
         "failed": failed_count,
+        "manual_only": manual_only_count,
+        "warnings": route_warnings,
         "results": results,
     }
 
@@ -4033,6 +5556,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_stat.add_argument("topic", type=Path, help="対象の topic_dir")
     p_stat.add_argument("--profile", type=_profile_arg, default="default", help="ブラウザプロファイル名（既定: default）")
     p_stat.add_argument("--profile-dir", type=Path, default=None, help="プロファイル保存先の明示パス")
+    p_stat.add_argument("--institution-profile", help="機関プロファイル JSON")
+    p_stat.add_argument("--institution", help="機関プロファイル id")
     p_stat.add_argument("--json", action="store_true", help="JSON で出力する")
 
     p_login = sub.add_parser("login", help="専用永続プロファイルで可視ブラウザを開き SSO ログインする", allow_abbrev=False)
@@ -4062,6 +5587,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_fetch.add_argument("--profile", type=_profile_arg, default="default", help="ブラウザプロファイル名（既定: default）")
     p_fetch.add_argument("--profile-dir", type=Path, default=None, help="プロファイル保存先の明示パス")
+    p_fetch.add_argument("--institution-profile", help="機関プロファイル JSON")
+    p_fetch.add_argument("--institution", help="機関プロファイル id")
     p_fetch.add_argument("--now", type=_iso_arg, default=None, help="記録日時の固定（ISO 8601）")
     p_fetch.add_argument("--json", action="store_true", help="結果を JSON で出力する")
     return parser
@@ -4110,6 +5637,8 @@ def main(argv: list[str] | None = None) -> int:
                 args.topic.expanduser(),
                 profile=args.profile,
                 profile_dir=args.profile_dir,
+                institution_profile=_core.load_institution_profile(
+                    args.institution_profile, args.institution),
             )
             if args.json:
                 print(json.dumps(st, ensure_ascii=False, indent=2))
@@ -4158,6 +5687,8 @@ def main(argv: list[str] | None = None) -> int:
             profile=args.profile,
             profile_dir=args.profile_dir,
             now=args.now,
+            institution_profile=_core.load_institution_profile(
+                args.institution_profile, args.institution),
         )
         if args.json:
             print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -4178,6 +5709,17 @@ def main(argv: list[str] | None = None) -> int:
                 )
         return rc
 
+    except _core.Reject as exc:
+        payload = {
+            "status": "unsupported",
+            "reason": redact_secrets(str(exc)),
+            "guidance": MANUAL_FALLBACK_GUIDANCE,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"拒否: {payload['reason']}", file=sys.stderr)
+        return EXIT_REJECTED
     except AccessPolicyError as exc:
         payload = {
             "status": exc.code,
@@ -4195,5 +5737,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(errors="replace")
+    _core.ensure_utf8_stdio()
     sys.exit(main())

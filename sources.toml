@@ -11,7 +11,7 @@ hermes = ["codex"]
 [[sources]]
 id = "mattpocock-skills"
 url = "https://github.com/mattpocock/skills.git"
-rev = "a4351dd7ce7ab86cc94a183efb05abaccbae2470"
+rev = "558baad362af1352fb24c7998d758ba15ed8d581"
 license = "MIT"
 
 [[sources]]

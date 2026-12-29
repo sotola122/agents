@@ -18,7 +18,7 @@ evidence, not confidence** (Kuhlthau 1991). Read
 [references/theory.md](references/theory.md) only when examining these rules.
 
 Adapted from [MaryCache/imozuru](https://github.com/MaryCache/imozuru)
-at commit `e9088064ea1ad4bd714d65791c9619a1a856e14b` (3.1.0), under the bundled
+at commit `65f9067be23a07a82dbcd70dbc9fc67b9100302b` (3.2.1), under the bundled
 [MIT license](LICENSE). `dashboard.py` and the cross-topic shelf skill are not
 bundled. Single-topic Gear 3 uses the scripts in this folder.
 
@@ -67,7 +67,7 @@ topic. Honor an explicit alternative. Resolve `scripts/` from this `SKILL.md`.
 | Layer | Mutability | Paths |
 |---|---|---|
 | 1 | Immutable originals | `sources/`, `fetch-log.jsonl`, `corpus.jsonl` |
-| 2 | Search and ledger | `map.md`, `log.md`, `frontier.json`, `jobs/` (Gear 2), `ledger/` (Gear 3) |
+| 2 | Search and ledger | `map.md`, `log.md`, `frontier.json`, `jobs/` (Gear 2), `ledger/` (Gear 3), `paper-checks.json` |
 | 3 | Draft | `article.md` (Gear 3) |
 | 4 | Output and watch | `extracts.json`, `digest.json`, `report.html`, `digest.html`, `queries.jsonl`, `view.html`, `watch.tsv`, `watch-state.json`, `watch/`, `watch-premises.jsonl` |
 
@@ -102,7 +102,8 @@ Scripts need Python 3.10+ and the standard library.
 - `ingest.py <sources_dir> (--file <path> ... | --inbox <dir>) [--short-ok]`
 - `report.py <topic_dir> [--check]` and `digest.py <topic_dir> [--check]`
 - `watch.py add|list|check` and `chain.py find|refs|cites|author [--log <topic_dir> --round N]`
-- `scholar.py search` and `biblio.py export|prisma|queue` for open academic databases, bibliography, and a paywall queue. `access.py` is the opt-in licensed-fetch layer. Flags are in [tools.md](references/tools.md).
+- `scholar.py search` and `biblio.py export|prisma|queue|route` for open academic databases, bibliography, a paywall queue, and a fetch plan. `access.py` is the opt-in licensed-fetch layer. Flags are in [tools.md](references/tools.md).
+- When a paper is used as evidence, read [paper-check.md](references/paper-check.md) and run `paper_check.py`. `report.py` and `digest.py` print the `データ整合性` line. A paper marked `異常あり` cannot stay as current evidence.
 
 Gear 2 and 3 commands (`corpus.py`, `jobs.py`, `frontier.py`, `ledger.py`,
 `article.py`, `experiment.py`, `audit.py`, `view.py`, `adapter.py`,

@@ -1135,18 +1135,27 @@ class _TextExtractor(HTMLParser):
         if self.focus:
             self.focus_parts.append(piece)
 
+    def _flush_link(self) -> None:
+        if self.href is not None:
+            text = " ".join("".join(self.link_text).split())
+            self._emit(md_link(text, self.href) if text else "")
+            self.href = None
+            self.link_text = []
+
     def handle_starttag(self, tag, attrs):
         if tag in self.SKIP:
             self.skip += 1
         elif self.skip:
             return
         elif tag in self.FOCUS:
+            self._flush_link()
             self.focus += 1
         elif tag in self.HEADING:
             self._emit("\n\n" + self.HEADING[tag])
         elif tag in self.BLOCK:
             self._emit("\n")
         elif tag == "a":
+            self._flush_link()
             href = (dict(attrs).get("href") or "").strip()
             if href and not href.startswith("#"):
                 try:
@@ -1161,13 +1170,12 @@ class _TextExtractor(HTMLParser):
         elif self.skip:
             return
         elif tag in self.FOCUS:
+            self._flush_link()
             self.focus = max(0, self.focus - 1)
         elif tag in self.HEADING or tag in self.BLOCK:
             self._emit("\n")
         elif tag == "a" and self.href is not None:
-            text = " ".join("".join(self.link_text).split())
-            self._emit(md_link(text, self.href) if text else "")
-            self.href = None
+            self._flush_link()
 
     def handle_data(self, data):
         if self.skip:
@@ -1178,6 +1186,7 @@ class _TextExtractor(HTMLParser):
             self._emit(data)
 
     def text(self) -> str:
+        self._flush_link()
         focused = "".join(self.focus_parts)
         # 中身の薄い <main>（ページの殻だけ）を掴んだときは全体に戻す
         raw = focused if len(focused.strip()) >= MIN_HTML_CHARS else "".join(self.parts)
@@ -1793,10 +1802,10 @@ def check_published(value: object) -> str:
     return v
 
 
-_DOI_CORE = re.compile(r"10\.\d{4,9}/[^\s?#\"'<>]+")
+_DOI_CORE = re.compile(r"10\.[0-9]{4,9}/[^\s?#\"'<>\x00-\x1f\x7f]+")
 _DOI_HOSTS = frozenset({"doi.org", "dx.doi.org"})
-_DOI_PATH = re.compile(r"/doi/(?:(?:abs|full|pdf|epdf|pdfdirect|book|figure)/)?(10\.\d{4,9}/[^\s?#]+)", re.I)
-_SPRINGER_DOI_PATH = re.compile(r"/(?:article|chapter|content/pdf)/(10\.\d{4,9}/[^\s?#]+)", re.I)
+_DOI_PATH = re.compile(r"/doi/(?:(?:abs|full|pdf|epdf|pdfdirect|book|figure)/)?(10\.[0-9]{4,9}/[^\s?#]+)", re.I)
+_SPRINGER_DOI_PATH = re.compile(r"/(?:article|chapter|content/pdf)/(10\.[0-9]{4,9}/[^\s?#]+)", re.I)
 
 
 def normalize_doi(raw: str) -> str:
@@ -1806,7 +1815,9 @@ def normalize_doi(raw: str) -> str:
     s = urllib.parse.unquote(raw.strip())
     s = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", s, flags=re.I)
     s = re.sub(r"^doi:\s*", "", s, flags=re.I)
-    s = s.strip().rstrip(".,;)/")
+    s = s.strip().rstrip(".,;/")
+    while s.endswith(")") and s.count(")") > s.count("("):
+        s = s[:-1].rstrip(".,;/")
     if not _DOI_CORE.fullmatch(s):
         return ""
     return s.lower()
@@ -2114,6 +2125,15 @@ def _pdf_page_extras(saved: Path, kept: Path, text: str, meta: dict | None) -> t
     sidecar.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline=SOURCE_NEWLINE)
     _note_pdf_state(meta, "page_index_available")
     return (sidecar,)
+
+
+def jstage_overview_pdf(url: str) -> str | None:
+    """J-STAGE の概要ページ（…/_article）なら、対応する本文 PDF の URL を返す。"""
+    p = urllib.parse.urlsplit(url)
+    m = re.match(r"^(/article/.+)/_article(?:/.*)?$", p.path)
+    if (p.hostname or "").lower() != "www.jstage.jst.go.jp" or not m:
+        return None
+    return f"https://www.jstage.jst.go.jp{m.group(1)}/_pdf"
 
 
 def _discard(saved: Path | None, kept: Path | None) -> None:
@@ -2457,8 +2477,9 @@ def fetch_source(
         return verify_and_save(name, text, saved, kept, destination)
 
     doi = extract_doi(url)
+    final_urls: list[str] = []
     try:
-        body, ctype = download(url)
+        body, ctype = download(url, final_url_out=final_urls)
     except Exception as e:  # HTTP エラーも接続失敗も、呼び手にとっては同じ「取れない」
         # 404 はページが無いため /document も無い。壁や確認画面の 403 などのときだけ PDF を取り直す
         not_found = isinstance(e, urllib.error.HTTPError) and e.code == 404
@@ -2504,8 +2525,14 @@ def fetch_source(
         text = decode_text(body, ctype)
         kept.write_text(text, encoding="utf-8", newline=SOURCE_NEWLINE)
     elif "html" in ctype or body.lstrip()[:1] == b"<":
+        landing = final_urls[-1] if final_urls else url
+        overview_pdf = jstage_overview_pdf(landing)
+        if overview_pdf:
+            # 概要ページは案内文だけで下限の字数を超え、本文が無いのに OK になる
+            print(f"FAIL\t{name}\tJ-STAGE の概要ページで本文ではない。本文 PDF の候補: {overview_pdf}")
+            return 1
         kept = sources / f"{name}.md"
-        text = html_to_md(url, kept, body, ctype)
+        text = html_to_md(landing, kept, body, ctype)
         saved = kept
         html_images = _inspect_response_images(body, ctype, url)
         # HAL は、ブラウザの名乗りには閲覧用の HTML を、それ以外の名乗りには PDF 本体を返す。
@@ -2596,6 +2623,8 @@ def verify_and_save(
     prob_kind, reason = content_problem(text, is_pdf=is_pdf, short_ok=short_ok, html_images=html_images)
     if prob_kind is not None:
         _discard(saved, kept)
+        # pdf_state は到達点（binary_saved まで進んだこと）の記録であり、ここで消したことは
+        # status=FAIL が表す。到達点を書き換えると、呼び手が本体を保持した場合と食い違う。
         if meta is not None and prob_kind in ("image_locked", "garbled"):
             meta["fail_kind"] = prob_kind
             if prob_kind == "image_locked":
@@ -2792,5 +2821,5 @@ def record_fetch(
 
 if __name__ == "__main__":
     # 本文の先頭の一行を出すので、端末の文字コードに無い字（cp932 の à など）で落ちないようにする
-    sys.stdout.reconfigure(errors="replace")
+    _core.ensure_utf8_stdio()
     sys.exit(main())
